@@ -106,14 +106,23 @@ while check digits still fail.
 2. **Assess:** brightness, contrast, sharpness (variance of Laplacian), glare, resolution → user warnings.
 3. **Cascade:** `original` → `illumination` (flat-field shadow removal + CLAHE) → `document` (page found
    and perspective-rectified) → `sharpen` (unsharp mask) → `rotate90` / `rotate270` (only if no MRZ was
-   found at all). Each variant is detected at two input sizes (configured, 640) and stops at the first
+   found at all). Each variant is detected at two input sizes (640, then the configured one) and stops at the first
    fully valid MRZ.
-4. **Line crops for the recognizer:** rectified at native resolution then area-downscaled to 48×640
+4. **Line geometry:** on real passports the detector finds each MRZ line's position and angle but its
+   box stops short of both ends, so each box is extended along the line to where the ink really ends
+   (both lines share one extent). If only one line is detected, the other is searched at the TD3 line
+   pitch. A line read with missing/extra characters is re-aligned on the fixed line-2 layout so
+   nationality and dates never shift. Text that does not look like an MRZ (e.g. an ID-card front) is
+   rejected as "no MRZ" instead of being parsed.
+5. **Line crops for the recognizer:** rectified at native resolution then area-downscaled to 48×640
    (no aliasing), read raw and contrast-normalised, both ways up; the best-scoring reading wins.
-5. **Fusion:** if no single reading validates, each check-digit-protected field is taken from a reading
+6. **Fusion:** if no single reading validates, each check-digit-protected field is taken from a reading
    where *its own* check digit passes, and name characters are voted across readings. A field that fails
    in every reading stays failed, so an altered MRZ is still flagged.
-6. MRZ boxes are mapped back to the upload's coordinates through the variant's homography.
+7. **Look-alike repair:** `O`↔`0` / `I`↔`1` confusions inside the alphanumeric passport number are
+   corrected only when the field's check digit *and* the composite both confirm a unique fix; every
+   correction is shown to the user as a warning.
+8. MRZ boxes are mapped back to the upload's coordinates through the variant's homography.
 
 The report shows which variant succeeded, every attempt and the quality metrics.
 

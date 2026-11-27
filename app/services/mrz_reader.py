@@ -93,14 +93,84 @@ def _date(yymmdd: str, future: bool) -> str | None:
         return None
 
 
+# Look-alike pairs in OCR-B that the recognizer confuses inside alphanumeric fields
+LOOKALIKE = {"O": "0", "0": "O", "I": "1", "1": "I"}
+
+
+def _repair_ambiguous(value: str, accept, max_changes: int = 2) -> str | None:
+    """Swap up to `max_changes` look-alike characters (O↔0, I↔1) in an alphanumeric
+    field and return the *unique* variant that `accept` validates, else None.
+
+    Deliberately narrow, because every extra try is another chance for a wrong value
+    to pass a check digit by luck: only O/0 and I/1, at most 2 swaps, the caller must
+    require two independent check digits, and an ambiguous outcome (2+ variants pass)
+    is rejected."""
+    from itertools import combinations
+
+    pos = [i for i, c in enumerate(value) if c in LOOKALIKE]
+    for k in range(1, max_changes + 1):
+        hits = set()
+        for combo in combinations(pos, k):
+            chars = list(value)
+            for i in combo:
+                chars[i] = LOOKALIKE[chars[i]]
+            v = "".join(chars)
+            if accept(v):
+                hits.add(v)
+        if len(hits) == 1:
+            return hits.pop()
+        if hits:
+            return None
+    return None
+
+
 def normalize_line(s: str) -> str:
     s = re.sub(r"[^A-Z0-9<]", "", s.upper())
     return (s + "<" * TD3_LEN)[:TD3_LEN]
 
 
+def _line2_fit(s: str) -> float:
+    """How well a 44-char string matches the fixed TD3 line-2 layout."""
+    digit = lambda c: c.isdigit() or c in TO_DIGIT
+    return (sum(digit(s[i]) for i in (*range(13, 20), *range(21, 28)))
+            + 2 * (s[20] in "MF<X") + 0.5 * sum(s[i].isalpha() or s[i] == "<" for i in range(10, 13)))
+
+
+def align_line2(raw: str) -> str:
+    """Re-align a line 2 that was read with missing or extra characters.
+
+    Fields are positional, so a reading 3 characters short shifts nationality, dates
+    and check digits into the wrong slots. Shift the text to the offset where dates,
+    sex and nationality fit the layout; missing characters become '<' (their field then
+    fails its check digit, honestly, instead of corrupting every field after it)."""
+    s = re.sub(r"[^A-Z0-9<]", "", raw.upper())
+    n = len(s)
+    if n == TD3_LEN or n < 25:
+        return s
+    cands = []
+    for k in range(min(0, TD3_LEN - n), max(0, TD3_LEN - n) + 1):       # shift the whole line
+        cand = ("<" * k + s) if k >= 0 else s[-k:]
+        cands.append(((cand + "<" * TD3_LEN)[:TD3_LEN], abs(k)))
+    # or: the recognizer dropped / doubled '<' fillers inside the long filler run before
+    # the final check digits (common: 14 identical '<' in a row)
+    runs = [m for m in re.finditer(r"<{2,}", s) if m.start() >= 20]
+    if runs:
+        r = max(runs, key=lambda m: m.end() - m.start())
+        d = TD3_LEN - n
+        if d > 0 or (r.end() - r.start()) > -d:
+            mid = s[:r.start()] + "<" * (r.end() - r.start() + d) + s[r.end():]
+            cands.append((mid[:TD3_LEN], 0))
+
+    def composite_ok(c: str) -> bool:
+        body = c[0:10] + _digits(c[13:20]) + _digits(c[21:28]) + c[28:43]
+        return check_digit(body) == _digits(c[43])
+
+    return max(cands, key=lambda c: (_line2_fit(c[0]) + 3 * composite_ok(c[0]), -c[1]))[0]
+
+
 def parse_td3(line1: str, line2: str) -> dict:
     """Parse + validate a TD3 MRZ. Repairs O/0, I/1, S/5… confusions per field type."""
-    l1, l2 = normalize_line(line1), normalize_line(line2)
+    l1, l2 = normalize_line(line1), normalize_line(align_line2(line2))
 
     number_raw = l2[0:9]
     number_cd = _digits(l2[9])
@@ -113,8 +183,16 @@ def parse_td3(line1: str, line2: str) -> dict:
 
     # passport numbers are alphanumeric; if the check fails try digit-repair
     number = number_raw
+    repairs: list[str] = []
     if check_digit(number) != number_cd and check_digit(_digits(number)) == number_cd:
         number = _digits(number)
+    if check_digit(number) != number_cd:
+        tail = number_cd + birth + birth_cd + expiry + expiry_cd + personal + personal_cd
+        fixed = _repair_ambiguous(number, lambda v: check_digit(v) == number_cd and check_digit(v + tail) == composite_cd)
+        if fixed is not None:
+            repairs.append(f"passport number {number.replace('<', '')} → {fixed.replace('<', '')} "
+                           "(look-alike characters, confirmed by its check digit and the composite)")
+            number = fixed
 
     checks = {
         "number": check_digit(number) == number_cd,
@@ -144,7 +222,8 @@ def parse_td3(line1: str, line2: str) -> dict:
         "checks": checks,
         "valid": all(checks.values()),
         "valid_score": sum(checks.values()) / len(checks),
-        "mrz": [l1, l2],
+        "repairs": repairs,
+        "mrz": [l1, l2],                     # exactly as read; corrections are listed in "repairs"
     }
 
 
@@ -252,6 +331,78 @@ def crop_line(img_gray: np.ndarray, quad: np.ndarray, expand: float = 0.08) -> n
     return line if k == 1.0 else cv2.resize(line, (REC_W, REC_H), interpolation=cv2.INTER_AREA)
 
 
+def refine_line_extents(img_gray: np.ndarray, quads: list, max_ext: float = 0.6, gap: float = 0.9) -> list[np.ndarray]:
+    """Extend each detected MRZ line along its own axis to where the ink really ends.
+
+    On real passports the OBB detector finds the right line position and angle but
+    its boxes stop short of both ends (~75% of the line), so the first and last
+    characters were never read and every positional field shifted. Here each box is
+    widened by up to `max_ext` × its length on both sides, the strip is binarised
+    (Otsu) and followed column by column until a blank gap longer than `gap` × line
+    height. Solid dark areas (a desk, the page edge) are not counted as ink. The two
+    MRZ lines of a TD3 have the same extent, so the union of both is applied to both."""
+    import cv2
+
+    qs = [order_quad(q) for q in quads]
+    u = np.mean([(q[1] - q[0]) / max(np.linalg.norm(q[1] - q[0]), 1e-6) for q in qs], axis=0)
+    u = u / max(np.linalg.norm(u), 1e-6)
+    spans = []
+    for q in qs:
+        p0, p1, p2, p3 = q
+        h, L = float(np.linalg.norm(p3 - p0)), float(np.linalg.norm(p1 - p0))
+        if h < 2 or L < 2:
+            spans.append(None)
+            continue
+        e = max_ext * L
+        hs = 32
+        scale = hs / h
+        ws = max(8, int(round((L + 2 * e) * scale)))
+        src = np.float32([p0 - e * u, p1 + e * u, p2 + e * u, p3 - e * u])
+        dst = np.float32([[0, 0], [ws - 1, 0], [ws - 1, hs - 1], [0, hs - 1]])
+        strip = cv2.warpPerspective(img_gray, cv2.getPerspectiveTransform(src, dst), (ws, hs),
+                                    flags=cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT, borderValue=255)
+        band = np.ascontiguousarray(strip[int(0.2 * hs):int(0.8 * hs)])
+        thr, _ = cv2.threshold(band, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        frac = (band < thr).mean(axis=0)
+        ink = frac > 0.06
+        # solid dark areas (desk, page edge, photo) are not text: a run of near-full
+        # columns wider than ~a character; a single stroke (I, 1, L) is narrow
+        solid = np.concatenate(([False], frac > 0.85, [False]))
+        edges = np.flatnonzero(np.diff(solid.astype(np.int8)))
+        for s0, s1 in zip(edges[::2], edges[1::2]):
+            if s1 - s0 > 0.8 * hs:
+                ink[s0:s1] = False
+        a0, a1 = int(round(e * scale)), min(ws - 1, int(round((e + L) * scale)))
+        max_gap = gap * hs
+        left = last = a0
+        x = a0
+        while x > 0 and last - x <= max_gap:
+            x -= 1
+            if ink[x]:
+                last = x
+        left = min(a0, last)
+        right = last = a1
+        x = a1
+        while x < ws - 1 and x - last <= max_gap:
+            x += 1
+            if ink[x]:
+                last = x
+        right = max(a1, last)
+        t0 = float(np.dot(p0, u))
+        spans.append((t0 + left / scale - e, t0 + right / scale - e))
+    valid = [s for s in spans if s is not None]
+    if not valid:
+        return qs
+    lo, hi = min(s[0] for s in valid), max(s[1] for s in valid)
+    out = []
+    for q in qs:
+        p0, p1, p2, p3 = q
+        t0 = float(np.dot(p0, u))
+        n0, n1 = p0 + (lo - t0) * u, p0 + (hi - t0) * u
+        out.append(np.float32([n0, n1, n1 + (p2 - p1), n0 + (p3 - p0)]))
+    return out
+
+
 def normalize_crop(crop: np.ndarray) -> np.ndarray:
     """Contrast-normalised copy of a line crop: 2nd–98th percentile stretched to 0–255.
     Undoes dim / washed-out / low-contrast captures; returns the crop unchanged when
@@ -278,6 +429,7 @@ class MRZResult:
     det_size: int | None = None                 # detector input size that produced this reading
     crop_mode: str = "raw"                      # raw | norm (contrast-normalised line crops)
     fused: bool = False                         # fields assembled from several readings (see fuse_td3)
+    structure: int = 0                          # td3_structure_score of the raw reading (0-6)
     candidates: list = field(default_factory=list)   # every scored reading, for fuse_td3
 
     @property
@@ -336,7 +488,7 @@ class MRZReader:
         """Detect the MRZ lines and read them; keep the best-scoring reading.
 
         det_sizes:  detector input sizes, tried in order until every check digit passes.
-                    Default (configured, 640): the detector truncates long lines at large sizes.
+                    Default (640, configured): the detector truncates long lines at large sizes.
         crop_modes: "raw" line crops and/or "norm" (contrast-normalised) crops; all are
                     recognised in one batch and compete on score.
         gray:       optional grayscale image to crop the lines from (same geometry as
@@ -348,7 +500,9 @@ class MRZReader:
         best: MRZResult | None = None
         fallback = MRZResult(found=False)
         candidates: list[dict] = []
-        for imgsz in dict.fromkeys(det_sizes or (self.det_imgsz, 640)):
+        # 640 first: benchmarked on 50 OCR-B pages it won every time (1024 truncates long
+        # lines), same accuracy at ~4.5x less time; the configured size stays as fallback.
+        for imgsz in dict.fromkeys(det_sizes or (640, self.det_imgsz)):
             res = self._read_at(img_rgb, gray, imgsz, crop_modes, candidates)
             if not res.found:
                 if res.detector_confidence > fallback.detector_confidence:
@@ -360,8 +514,19 @@ class MRZReader:
                 break
         if best is None:
             return fallback
+        if not self.is_plausible(best):
+            # text was found, but it is not an MRZ (e.g. the front of an ID card, a header)
+            return MRZResult(found=False, quads=best.quads, detector_confidence=best.detector_confidence)
         best.candidates = sorted(candidates, key=lambda c: -c["score"])
         return best
+
+    @staticmethod
+    def is_plausible(res: MRZResult) -> bool:
+        """Does the best reading look like a TD3 MRZ at all? Needs the layout (≥3 of the
+        6 structure cues) or at least 2 informative check digits passing."""
+        c = res.fields.get("checks", {})
+        informative = sum(bool(c.get(k)) for k in ("number", "birth_date", "expiry_date", "composite"))
+        return res.structure >= 3 or informative >= 2
 
     def is_confident(self, res: MRZResult) -> bool:
         """Good enough to stop searching: every check digit passes and, when a code
@@ -373,47 +538,79 @@ class MRZReader:
 
     def _read_at(self, img_rgb, gray, imgsz, crop_modes, candidates: list) -> MRZResult:
         quads, confs = self.detect(img_rgb, imgsz)
-        if len(quads) < 2:
-            return MRZResult(found=False, quads=quads.tolist(), detector_confidence=float(confs.max()) if len(confs) else 0.0)
-
+        if len(quads) == 0:
+            return MRZResult(found=False)
         ordered = [order_quad(q) for q in quads]
-        raw = [crop_line(gray, q) for q in ordered]
-        down = np.mean([q[3] - q[0] for q in ordered], axis=0)
-        down = down / (np.linalg.norm(down) + 1e-6)
+        confs = [float(c) for c in confs]
+        if len(ordered) == 1:                      # one line found: look for its partner
+            ordered, confs = self._find_partner_line(gray, ordered[0], confs[0])
+            if len(ordered) < 2:
+                return MRZResult(found=False, quads=[q.tolist() for q in ordered],
+                                 detector_confidence=confs[0] if confs else 0.0)
 
         def as_result(b) -> MRZResult:
-            score, parsed, lc, (a, c), mode = b
-            return MRZResult(found=True, fields=parsed, lines=parsed["mrz"], line_confidence=round(lc, 4),
-                             detector_confidence=float((confs[a] + confs[c]) / 2),
-                             quads=[ordered[a].tolist(), ordered[c].tolist()],
-                             score=score, det_size=imgsz, crop_mode=mode)
+            (a, c), geom = b["pair"], b["geom"]
+            return MRZResult(found=True, fields=b["parsed"], lines=b["parsed"]["mrz"], line_confidence=round(b["lc"], 4),
+                             detector_confidence=(confs[a] + confs[c]) / 2,
+                             quads=[geom[a].tolist(), geom[c].tolist()],
+                             score=b["score"], det_size=imgsz, crop_mode=b["mode"],
+                             structure=td3_structure_score(*b["texts"]))
 
+        # Geometry: line boxes extended to the real ink extent first (the detector stops
+        # short of both line ends on real passports), raw detector boxes as fallback.
         # Staged recognition (the CRNN is the costly part, ~0.1 s per line on CPU):
         # upright raw crops first; upside-down only if that does not look like an MRZ;
         # contrast-normalised crops only while still not confident.
         best = None
-        for mode in [m for m in ("raw", "norm") if m in crop_modes]:
-            crops = raw if mode == "raw" else [normalize_crop(c) for c in raw]
-            if mode == "norm" and "raw" in crop_modes and all(a is b for a, b in zip(crops, raw)):
-                continue                                   # crops already full-range: same as raw
-            for flip in (False, True):
-                if flip and best is not None and td3_structure_score(*best[5]) >= 5:
-                    continue                               # upright reading is clearly an MRZ
-                texts = self.recognize([c[::-1, ::-1].copy() for c in crops] if flip else crops)
-                # sort lines top->bottom along the text's own "down" direction
-                order = np.argsort([float(np.dot(q.mean(0), -down if flip else down)) for q in ordered])
-                for a, b in zip(order[:-1], order[1:]):
-                    (t1, c1), (t2, c2) = texts[a], texts[b]
-                    parsed = parse_td3(t1, t2)
-                    lc = (c1 + c2) / 2
-                    score = score_reading(t1, t2, parsed, lc, self.code_validator)
-                    candidates.append({"score": score, "line1": t1, "line2": t2, "line_conf": lc,
-                                       "structure": td3_structure_score(t1, t2)})
-                    if best is None or score > best[0]:
-                        best = (score, parsed, lc, (a, b), mode, (t1, t2))
-            if self.is_confident(as_result(best[:5])):
+        for gname, geom in (("refined", refine_line_extents(gray, ordered)), ("detector", ordered)):
+            down = np.mean([q[3] - q[0] for q in geom], axis=0)
+            down = down / (np.linalg.norm(down) + 1e-6)
+            raw = [crop_line(gray, q) for q in geom]
+            for mode in [m for m in ("raw", "norm") if m in crop_modes]:
+                crops = raw if mode == "raw" else [normalize_crop(c) for c in raw]
+                if mode == "norm" and "raw" in crop_modes and all(a is b for a, b in zip(crops, raw)):
+                    continue                               # crops already full-range: same as raw
+                for flip in (False, True):
+                    if flip and best is not None and td3_structure_score(*best["texts"]) >= 5:
+                        continue                           # upright reading is clearly an MRZ
+                    texts = self.recognize([c[::-1, ::-1].copy() for c in crops] if flip else crops)
+                    # sort lines top->bottom along the text's own "down" direction
+                    order = np.argsort([float(np.dot(q.mean(0), -down if flip else down)) for q in geom])
+                    for a, b in zip(order[:-1], order[1:]):
+                        (t1, c1), (t2, c2) = texts[a], texts[b]
+                        parsed = parse_td3(t1, t2)
+                        lc = (c1 + c2) / 2
+                        score = score_reading(t1, t2, parsed, lc, self.code_validator)
+                        candidates.append({"score": score, "line1": t1, "line2": t2, "line_conf": lc,
+                                           "structure": td3_structure_score(t1, t2)})
+                        if best is None or score > best["score"]:
+                            best = {"score": score, "parsed": parsed, "lc": lc, "pair": (a, b), "geom": geom,
+                                    "mode": f"{gname}/{mode}", "texts": (t1, t2)}
+                if self.is_confident(as_result(best)):
+                    return as_result(best)
+        return as_result(best)
+
+    def _find_partner_line(self, gray, q: np.ndarray, conf: float) -> tuple[list, list]:
+        """The detector found only one MRZ line. Read it to know which line it is,
+        then look for the other one at the usual TD3 line pitch above / below it."""
+        line = refine_line_extents(gray, [q])[0]
+        text, _ = self.recognize([crop_line(gray, line)])[0]
+        is_line2 = _line2_fit(align_line2(text) if len(text) >= 25 else normalize_line(text)) >= 12
+        down = (q[3] - q[0])
+        best = None
+        for k in (2.3, 2.1, 2.5, 1.9, 2.7, 1.7):   # line pitch ≈ 2.3 × detector box height
+            shift = down * k * (-1 if is_line2 else 1)
+            other = q + shift
+            other_line = refine_line_extents(gray, [other])[0]
+            t_other, _ = self.recognize([crop_line(gray, other_line)])[0]
+            t1, t2 = (t_other, text) if is_line2 else (text, t_other)
+            s = score_reading(t1, t2, parse_td3(t1, t2), 0.0, self.code_validator)
+            if best is None or s > best[0]:
+                best = (s, other)
+            if td3_structure_score(t1, t2) >= 5 and parse_td3(t1, t2)["valid_score"] >= 0.6:
                 break
-        return as_result(best[:5])
+        pair = [best[1], q] if is_line2 else [q, best[1]]
+        return [order_quad(p) for p in pair], [conf * 0.5, conf] if is_line2 else [conf, conf * 0.5]
 
 
 # Line-2 segments protected by their own check digit: (start, end incl. check digit)

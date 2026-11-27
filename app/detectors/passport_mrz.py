@@ -110,6 +110,8 @@ class MRZPassportDetector(PassportDetector):
         checks = [{"field": k, "label": CHECK_LABELS.get(k, k), "ok": bool(v)} for k, v in f["checks"].items()]
         nationality = resolve_country(f["nationality"]) if f["nationality"] else None
         warnings = list(outcome.warnings)
+        for rep in f.get("repairs", []):
+            warnings.append(f"OCR correction: {rep}.")
         if res.fused:
             warnings.append("MRZ assembled from several readings (each field confirmed by its own check digit).")
         if not f["valid"]:

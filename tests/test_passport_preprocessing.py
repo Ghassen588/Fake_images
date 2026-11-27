@@ -78,7 +78,8 @@ def test_document_is_found_and_rectified():
     assert corners is not None
     assert np.abs(corners - page).max() < 12
     warped, M = p.rectify(canvas, corners)
-    assert warped.mean() > 200                            # only page left, desk cropped away
+    m = int(round(0.06 * max(warped.shape[:2]) / 1.12))
+    assert warped[m + 20:-m - 20, m + 20:-m - 20].mean() > 200   # page fills the inside, desk cropped away
 
 
 def test_illumination_flattens_a_shadow():
@@ -160,3 +161,60 @@ def test_fusion_votes_line1_characters():
 
 def test_fusion_ignores_garbage_readings():
     assert fuse_td3([_cand("18TBZET1787EHZZT887Z0LBE", "5555555555VI8VN5VNNQ550SS9")]) is None
+
+
+# ── look-alike repair ─────────────────────────────────────────────────────
+def test_zero_read_as_letter_o_is_repaired_and_reported():
+    # real benchmark failure: B0N22PA4L read as BON22PA4L
+    from app.services.mrz_reader import make_td3
+
+    doc = dict(issuer="ESP", surname="OKAFOR", given_names="SOFIA", number="B0N22PA4L",
+               nationality="ESP", birth="770227", sex="M", expiry="331012")
+    l1, l2 = make_td3(doc)
+    p = parse_td3(l1, "BON" + l2[3:])
+    assert p["valid"] and p["passport_number"] == "B0N22PA4L"
+    assert p["repairs"] and "BON22PA4L" in p["repairs"][0]
+
+
+def test_lookalike_repair_does_not_rescue_a_forged_number():
+    forged = L2.replace("L898902C3", "L898912C3")         # digit changed, check digit not updated
+    p = parse_td3(L1, forged)
+    assert not p["checks"]["number"] and not p["repairs"]
+
+
+def test_clean_mrz_has_no_repairs():
+    assert parse_td3(L1, L2)["repairs"] == []
+
+
+# ── real-passport geometry fixes ──────────────────────────────────────────
+def test_short_line2_is_realigned_so_nationality_and_dates_stay_correct():
+    # real failure: the first 3 characters of line 2 were cut off, shifting every field
+    p = parse_td3(L1, L2[3:])
+    assert p["nationality"] == "UTO" and p["birth_date"] == "1974-08-12" and p["expiry_date"] == "2012-04-15"
+    assert p["passport_number"] != "L898902C3"              # the missing characters are not invented
+
+
+def test_dropped_filler_characters_are_restored():
+    short = L2.replace("<<<<<10", "<<<10")                  # recognizer dropped two '<'
+    p = parse_td3(L1, short)
+    assert p["valid"]
+
+
+def test_line_extent_is_extended_to_the_real_ink():
+    img = np.full((300, 1400), 235, np.uint8)
+    for x in range(100, 1300, 27):                          # a "line" of glyphs from x=100 to 1300
+        cv2.rectangle(img, (x, 130), (x + 4, 160), 20, -1)       # vertical stroke
+        cv2.rectangle(img, (x, 130), (x + 16, 134), 20, -1)      # + top bar: a glyph-like shape
+    box = np.float32([[400, 125], [1000, 125], [1000, 165], [400, 165]])   # detector: middle only
+    (q,) = __import__("app.services.mrz_reader", fromlist=["x"]).refine_line_extents(img, [box])
+    assert q[0][0] < 110 and q[1][0] > 1300
+
+
+def test_text_that_is_not_an_mrz_is_rejected():
+    from app.services.mrz_reader import MRZReader
+
+    garbage = MRZResult(found=True, fields=parse_td3("BUNDESREPUBLVKDEUTSCHLAN06", "<<<<<<PERSONALAUSVVEXSVD00C0WQP<W0"),
+                        structure=td3_structure_score("BUNDESREPUBLVKDEUTSCHLAN06", "<<<<<<PERSONALAUSVVEXSVD00C0WQP<W0"))
+    assert not MRZReader.is_plausible(garbage)
+    real = MRZResult(found=True, fields=parse_td3(L1, L2), structure=td3_structure_score(L1, L2))
+    assert MRZReader.is_plausible(real)

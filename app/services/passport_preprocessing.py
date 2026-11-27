@@ -16,7 +16,7 @@ is right.
       ├─ 2. assess         brightness, contrast, sharpness, glare, resolution → warnings
       ├─ 3. cascade        original → illumination-corrected → document-rectified
       │                    → sharpened → rotated 90°/270° (only while nothing is found)
-      │                    each read at 2 detector sizes; stop at the first fully valid MRZ
+      │                    each read at 2 detector sizes (640 first); stop at the first fully valid MRZ
       │                    (line crops: anti-aliased, raw + contrast-normalised, both ways up;
       │                     see mrz_reader.crop_line / normalize_crop)
       ├─ 4. fuse           if still invalid: per-field check-digit voting across every
@@ -47,12 +47,13 @@ class PassportPreprocessConfig:
     min_side: int = 1000            # upscale (bicubic) when the long side is below this
     max_side: int = 2560            # downscale (area) when the long side is above this
     # 3. cascade
-    det_sizes: tuple[int, ...] | None = None   # None = reader default (configured size, 640)
-    time_budget_ms: float = 6000    # no new variant is started past this
+    det_sizes: tuple[int, ...] | None = None   # None = reader default (640, then configured size)
+    time_budget_ms: float = 4500    # no new variant is started past this
     clahe_clip: float = 2.0
     clahe_grid: int = 8
     doc_min_area: float = 0.15      # page must cover ≥15% of the photo to be rectified
     doc_max_area: float = 0.92      # …and less than this (else it is already a scan)
+    doc_margin: float = 0.06        # border kept around the rectified page (fraction of its long side)
     sharpen_amount: float = 1.2     # unsharp mask strength
     try_rotations: bool = True
     # 4. fusion
@@ -243,9 +244,14 @@ class PassportPreprocessor:
         tl, tr, br, bl = corners
         out_w = int(round(max(np.linalg.norm(tr - tl), np.linalg.norm(br - bl))))
         out_h = int(round(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr))))
-        dst = np.float32([[0, 0], [out_w - 1, 0], [out_w - 1, out_h - 1], [0, out_h - 1]])
+        # keep a margin around the page: an edge-to-edge crop puts the MRZ against the
+        # image border, unlike the training pages, and the detector then misses/clips it
+        m = int(round(self.cfg.doc_margin * max(out_w, out_h)))
+        dst = np.float32([[m, m], [m + out_w - 1, m], [m + out_w - 1, m + out_h - 1], [m, m + out_h - 1]])
         M = cv2.getPerspectiveTransform(corners, dst)
-        warped = cv2.warpPerspective(rgb, M, (out_w, out_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        fill = tuple(int(v) for v in np.median(rgb.reshape(-1, 3), axis=0))   # neutral backdrop colour
+        warped = cv2.warpPerspective(rgb, M, (out_w + 2 * m, out_h + 2 * m), flags=cv2.INTER_CUBIC,
+                                     borderMode=cv2.BORDER_CONSTANT, borderValue=fill)
         return warped, M.astype(np.float64)
 
     def sharpen(self, rgb: np.ndarray) -> np.ndarray:
@@ -265,9 +271,9 @@ class PassportPreprocessor:
         # (x, y) → (y, w-1-x)
         return cv2.rotate(rgb, cv2.ROTATE_90_COUNTERCLOCKWISE), np.array([[0, 1, 0], [-1, 0, w - 1], [0, 0, 1]], np.float64)
 
-    def variants(self, rgb: np.ndarray, H0: np.ndarray, state: dict) -> Iterator[Variant]:
+    def variants(self, rgb: np.ndarray, H0: np.ndarray, state: dict, quality: dict | None = None) -> Iterator[Variant]:
         """Lazily yields the cascade. `state["found"]` is updated by the caller; rotations
-        are only generated while no MRZ has been found at all."""
+        are only generated while no MRZ has been found at all, sharpening only for soft images."""
         yield Variant("original", rgb, H0)
         yield Variant("illumination", self.illumination(rgb), H0)
         corners = self.find_document(rgb)
@@ -275,7 +281,8 @@ class PassportPreprocessor:
             warped, M = self.rectify(rgb, corners)
             state["document_corners"] = corners
             yield Variant("document", warped, M @ H0)
-        yield Variant("sharpen", self.sharpen(rgb), H0)
+        if quality is None or quality.get("sharpness", 0) < 2 * self.cfg.blur_threshold:
+            yield Variant("sharpen", self.sharpen(rgb), H0)
         if self.cfg.try_rotations and not state.get("found"):
             for cw, name in ((True, "rotate90"), (False, "rotate270")):
                 if state.get("found"):
@@ -298,7 +305,7 @@ class PassportPreprocessor:
         best, best_variant, best_H = None, None, None
         attempts: list[Attempt] = []
         all_candidates: list[dict] = []
-        for v in self.variants(rgb, H0, state):
+        for v in self.variants(rgb, H0, state, quality):
             if attempts and (time.perf_counter() - t0) * 1000 > self.cfg.time_budget_ms:
                 log.info("Passport preprocessing: time budget reached after %d variants", len(attempts))
                 break
