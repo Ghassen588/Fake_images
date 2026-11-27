@@ -462,7 +462,36 @@
       <div class="checks">${(m.checks || []).map((c) => `<span class="chk ${c.ok ? "ok" : "bad"}">${c.ok ? "✔" : "✖"} ${esc(c.label)}</span>`).join("")}</div>
       <pre class="mrz-lines">${(m.mrz_lines || []).map(esc).join("\n")}</pre>
       <div class="mi-tags"><span class="tag">${esc((m.device || "").toUpperCase())}</span><span class="tag">${esc(m.inference_ms)} ms</span>
-        <span class="tag">LINE CONF ${pct(m.line_confidence || 0)}</span><span class="tag">DET CONF ${pct(m.detector_confidence || 0)}</span></div>`;
+        <span class="tag">LINE CONF ${pct(m.line_confidence || 0)}</span><span class="tag">DET CONF ${pct(m.detector_confidence || 0)}</span></div>
+      ${prepDetails(m.preprocessing)}`;
+  }
+
+  const PREP_LABEL = {
+    original: "Original upload (resolution-normalised)",
+    illumination: "Shadow / exposure correction (flat-field + CLAHE)",
+    document: "Passport page detected and perspective-rectified",
+    sharpen: "Sharpened for a soft / blurred capture",
+    rotate90: "Rotated 90° clockwise",
+    rotate270: "Rotated 90° counter-clockwise",
+  };
+
+  function prepDetails(p) {
+    if (!p) return "";
+    const q = p.quality || {};
+    const tries = (p.attempts || []).map((a) =>
+      `<span class="tag ${a.found ? (a.valid_score === 1 ? "ok" : "") : "off"}" title="${esc(a.ms)} ms">${esc(a.variant.toUpperCase())} ${a.found ? pct(a.valid_score) : "—"}</span>`).join("");
+    return `
+      <div class="model-input">
+        <div class="mi-text">
+          <div class="k">PREPROCESSING · ${esc(p.original_size?.join("×"))} → ${esc(p.working_size?.join("×"))} · ${esc(p.total_ms)} ms</div>
+          <div class="mi-strategy">${esc(PREP_LABEL[p.variant] || p.variant || "—")}${p.fused ? " · fields fused across readings" : ""}</div>
+          <div class="mi-tags">${tries}</div>
+          <div class="mi-tags">
+            <span class="tag">BRIGHT ${esc(q.brightness)}</span><span class="tag">CONTRAST ${esc(q.contrast)}</span>
+            <span class="tag">SHARP ${esc(q.sharpness)}</span><span class="tag">GLARE ${pct(q.glare || 0)}</span>
+          </div>
+        </div>
+      </div>`;
   }
 
   function passportCard(r) {

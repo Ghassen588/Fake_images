@@ -18,7 +18,8 @@ class FakeReader:
     def __init__(self, lines=SPECIMEN, found=True):
         self.lines, self.found = lines, found
 
-    def read(self, rgb):
+    def read(self, rgb, **_):
+        self.calls = getattr(self, "calls", 0) + 1
         if not self.found:
             return MRZResult(found=False)
         fields = parse_td3(*self.lines)
@@ -45,7 +46,8 @@ def test_valid_mrz_maps_to_country_and_fields():
     res = _detector(FakeReader()).predict(Image.new("RGB", (640, 480)))
     assert res.code == "UTO"
     x = res.extra
-    assert x["valid"] is True and not x["warnings"]
+    assert x["valid"] is True and not any("Check digit" in w for w in x["warnings"])
+    assert x["preprocessing"]["variant"] == "original"
     assert x["fields"]["surname"] == "ERIKSSON" and x["fields"]["given_names"] == "ANNA MARIA"
     assert x["fields"]["passport_number"] == "L898902C3" and x["fields"]["birth_date"] == "1974-08-12"
     assert all(c["ok"] for c in x["checks"]) and len(x["quads"]) == 2

@@ -56,6 +56,8 @@ forgescan/
 │   │   ├── analysis.py         # scan pipeline: validate → forensics → model → report
 │   │   ├── forensics.py        # image validation, hashes, EXIF, Error Level Analysis
 │   │   ├── preprocessing.py    # face-aware square crop matched to the training data
+│   │   ├── passport_preprocessing.py  # passport cascade: normalise → assess → variants → fuse
+│   │   ├── mrz_reader.py       # MRZ detector + recognizer + ICAO parser
 │   │   └── countries.py        # ICAO/ISO code → country name + flag
 │   └── detectors/
 │       ├── base.py             # ★ model contracts (PassportDetector, ImageDetector)
@@ -89,7 +91,31 @@ models/passport/
 └── mrz_config.json      # detector input size / threshold + training metrics
 ```
 (`.pt` files may download as `.zip`: rename them back to `.pt`, don't unzip.)
-The reading code is vendored in `app/services/mrz_reader.py` (same file as in the export).
+The reading code is vendored in `app/services/mrz_reader.py` (started from the export; the app copy adds
+anti-aliased line crops, contrast-normalised crops, TD3 structure scoring and multi-reading fusion).
+
+### Passport preprocessing (`app/services/passport_preprocessing.py`)
+
+The models were trained on flat, evenly lit synthetic pages; uploads are phone photos. Enhancing every
+upload would also change the clean ones the models already read well, so preprocessing is a **cascade**
+judged by the ICAO check digits: the least-modified image is read first, stronger corrections only run
+while check digits still fail.
+
+1. **Normalise:** EXIF orientation (done on upload), RGB with transparency on white, long side clamped to
+   1000–2560 px (bicubic up, area-average down).
+2. **Assess:** brightness, contrast, sharpness (variance of Laplacian), glare, resolution → user warnings.
+3. **Cascade:** `original` → `illumination` (flat-field shadow removal + CLAHE) → `document` (page found
+   and perspective-rectified) → `sharpen` (unsharp mask) → `rotate90` / `rotate270` (only if no MRZ was
+   found at all). Each variant is detected at two input sizes (configured, 640) and stops at the first
+   fully valid MRZ.
+4. **Line crops for the recognizer:** rectified at native resolution then area-downscaled to 48×640
+   (no aliasing), read raw and contrast-normalised, both ways up; the best-scoring reading wins.
+5. **Fusion:** if no single reading validates, each check-digit-protected field is taken from a reading
+   where *its own* check digit passes, and name characters are voted across readings. A field that fails
+   in every reading stays failed, so an altered MRZ is still flagged.
+6. MRZ boxes are mapped back to the upload's coordinates through the variant's homography.
+
+The report shows which variant succeeded, every attempt and the quality metrics.
 
 ## Photo-authenticity model (Kaggle ensemble)
 

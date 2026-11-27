@@ -13,12 +13,11 @@ import threading
 import time
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 
 from app.core.config import settings
 from app.services.countries import resolve_country
-from app.services.preprocessing import to_rgb
+from app.services.passport_preprocessing import PassportPreprocessor
 
 from .base import CountryResult, PassportDetector
 
@@ -68,6 +67,7 @@ class MRZPassportDetector(PassportDetector):
         self.folder = Path(folder or passport_dir())
         self.cfg: dict = {}
         self.reader = None
+        self.preprocessor = PassportPreprocessor()
         self._lock = threading.Lock()
 
     def load(self) -> None:
@@ -85,7 +85,8 @@ class MRZPassportDetector(PassportDetector):
         device = ("cuda" if torch.cuda.is_available() else "cpu") if dev == "auto" else dev
         t0 = time.perf_counter()
         self.reader = MRZReader(str(det), str(rec), device=device,
-                                det_imgsz=int(self.cfg["det_imgsz"]), det_conf=float(self.cfg["det_conf"]))
+                                det_imgsz=int(self.cfg["det_imgsz"]), det_conf=float(self.cfg["det_conf"]),
+                                code_validator=lambda code: bool(code) and resolve_country(code)["known"])
         self.device = device
         log.info("MRZ reader loaded from %s in %.1fs (%s)", self.folder, time.perf_counter() - t0, device)
         self._loaded = True
@@ -97,18 +98,20 @@ class MRZPassportDetector(PassportDetector):
         return data
 
     def predict(self, image: Image.Image) -> CountryResult | None:
-        rgb = np.asarray(to_rgb(image))
         t0 = time.perf_counter()
         with self._lock:
-            res = self.reader.read(rgb)
+            outcome = self.preprocessor.run(image, self.reader)
         elapsed = round((time.perf_counter() - t0) * 1000, 1)
+        res = outcome.result
         if not res.found:
             return None
 
         f = res.fields
         checks = [{"field": k, "label": CHECK_LABELS.get(k, k), "ok": bool(v)} for k, v in f["checks"].items()]
         nationality = resolve_country(f["nationality"]) if f["nationality"] else None
-        warnings = []
+        warnings = list(outcome.warnings)
+        if res.fused:
+            warnings.append("MRZ assembled from several readings (each field confirmed by its own check digit).")
         if not f["valid"]:
             failed = ", ".join(c["label"] for c in checks if not c["ok"])
             warnings.append(f"Check digit mismatch ({failed}): either a misread or a forged/altered MRZ.")
@@ -139,7 +142,8 @@ class MRZPassportDetector(PassportDetector):
                 "checks": checks,
                 "mrz_lines": res.lines,
                 "quads": res.quads,
-                "image_size": [int(rgb.shape[1]), int(rgb.shape[0])],
+                "image_size": list(outcome.original_size),
+                "preprocessing": outcome.as_dict(),
                 "line_confidence": res.line_confidence,
                 "detector_confidence": round(res.detector_confidence, 4),
                 "warnings": warnings,
