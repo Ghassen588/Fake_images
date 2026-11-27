@@ -3,6 +3,19 @@ uvicorn[standard]>=0.29
 python-multipart>=0.0.9
 Pillow>=10.3
 pycountry>=23.12
+numpy>=1.26
+
+# Photo-authenticity models (Kaggle ConvNeXt-S + EfficientNet-B2 ensemble)
+# CPU-only torch is enough and much smaller — see README "Install".
+torch>=2.2
+torchvision>=0.17
+timm>=1.0
+# 4.x on purpose: OpenCV 5 no longer ships the Haar face cascade used for face cropping.
+# (opencv-python, not -headless: ultralytics depends on it, and having both installed breaks cv2)
+opencv-python>=4.8,<5
+
+# Passport MRZ reader (YOLO11n-OBB line detector)
+ultralytics>=8.3
 
 # dev / tests
 pytest>=8.0

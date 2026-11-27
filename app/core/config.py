@@ -25,15 +25,23 @@ class Settings:
     ela_quality: int = int(os.getenv("FORGESCAN_ELA_QUALITY", "90"))
     preview_max_side: int = 900
 
-    # Detector plug-ins: "placeholder", "demo", or "package.module:ClassName"
-    passport_detector: str = os.getenv("FORGESCAN_PASSPORT_DETECTOR", "placeholder")
-    image_detector: str = os.getenv("FORGESCAN_IMAGE_DETECTOR", "placeholder")
+    # Detector plug-ins: "auto", "placeholder", "demo", "face_forensics", or "package.module:ClassName"
+    # "auto" (image)    = Kaggle face-forensics ensemble when its checkpoints are in models/, else placeholder.
+    # "auto" (passport) = Kaggle MRZ reader when models/passport/ holds its weights, else placeholder.
+    passport_detector: str = os.getenv("FORGESCAN_PASSPORT_DETECTOR", "auto")   # auto = MRZ reader if models/passport/ has the weights
+    image_detector: str = os.getenv("FORGESCAN_IMAGE_DETECTOR", "auto")
+
+    # Face-forensics ensemble (photo authenticity)
+    image_model_config: str = os.getenv("FORGESCAN_IMAGE_MODEL_CONFIG", "forensics_config.json")
+    torch_device: str = os.getenv("FORGESCAN_DEVICE", "auto")   # auto | cpu | cuda | cuda:0
+    face_crop: bool = _env_bool("FORGESCAN_FACE_CROP", True)
+    tta: bool = _env_bool("FORGESCAN_TTA", True)                 # horizontal-flip TTA, as in the notebook
 
     # Demo mode swaps both placeholders for simulated detectors (UI testing only)
     demo_mode: bool = _env_bool("FORGESCAN_DEMO", False)
 
     static_dir: Path = BASE_DIR / "static"
-    models_dir: Path = BASE_DIR / "models"
+    models_dir: Path = Path(os.getenv("FORGESCAN_MODELS_DIR", str(BASE_DIR / "models")))
 
     cors_origins: list[str] = field(default_factory=lambda: os.getenv("FORGESCAN_CORS", "").split(",") if os.getenv("FORGESCAN_CORS") else [])
 

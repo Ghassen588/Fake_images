@@ -57,6 +57,7 @@ class BaseDetector(ABC):
 
     def __init__(self) -> None:
         self._loaded = False
+        self.load_error: str | None = None  # set by the registry when load() crashed
 
     @property
     def loaded(self) -> bool:
@@ -72,6 +73,7 @@ class BaseDetector(ABC):
             "version": self.version,
             "loaded": self.loaded,
             "simulated": self.simulated,
+            **({"load_error": self.load_error} if self.load_error else {}),
         }
 
 

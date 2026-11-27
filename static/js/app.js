@@ -66,7 +66,7 @@
     targetKind: $("#target-kind"), dzTitle: $("#dz-title"), maxMb: $("#max-mb"),
     viewer: $("#viewer"), dropzone: $("#dropzone"), fileInput: $("#file-input"),
     stage: $("#stage"), stageInner: $("#stage-inner"), imgOriginal: $("#img-original"), imgEla: $("#img-ela"),
-    splitHandle: $("#split-handle"), hudTl: $("#hud-tl"), hudBr: $("#hud-br"),
+    splitHandle: $("#split-handle"), hudTl: $("#hud-tl"), hudBr: $("#hud-br"), overlay: $("#overlay"),
     viewToggle: $("#view-toggle"),
     fsName: $("#fs-name"), fsSize: $("#fs-size"), fsType: $("#fs-type"), fsDim: $("#fs-dim"),
     btnScan: $("#btn-scan"), btnClear: $("#btn-clear"), btnExport: $("#btn-export"),
@@ -248,6 +248,7 @@
       const { naturalWidth: w, naturalHeight: h } = el.imgOriginal;
       el.fsDim.textContent = `${w}×${h}`;
       el.hudBr.textContent = `${w}×${h} px`;
+      if (state.current) drawOverlay(state.current);
     };
     el.imgOriginal.src = state.fileUrl;
     el.imgEla.removeAttribute("src");
@@ -391,10 +392,23 @@
   function summarise(r) {
     if (r.mode === "passport") {
       if (r.country) log(`Issuing state: ${r.country.name} [${r.country.code}] @ ${pct(r.country.confidence)}`, r.model.simulated ? "warn" : "ok");
+      else if (r.mrz && r.mrz.found === false) log("No MRZ found on this image.", "warn");
       else log("Country extraction skipped: passport model offline.", "warn");
+      const m = r.mrz;
+      if (m?.fields) {
+        log(`MRZ: ${m.fields.surname} / ${m.fields.given_names} · No. ${m.fields.passport_number} · ${m.valid ? "all check digits valid" : "CHECK DIGITS FAILED"}`, m.valid ? "ok" : "err");
+        for (const line of m.mrz_lines || []) log(`  ${line}`, "sys");
+        for (const w of m.warnings || []) log(w, "warn");
+      }
     } else {
-      if (r.authenticity) log(`Verdict: ${r.authenticity.verdict} @ ${pct(r.authenticity.confidence)}`, r.authenticity.verdict === "AUTHENTIC" ? "ok" : "warn");
-      else log("Classification skipped: authenticity model offline.", "warn");
+      const a = r.authenticity;
+      if (a) {
+        const x = a.extra || {};
+        if (x.preprocessing) log(`Preprocess: ${x.preprocessing.strategy} · crop ${x.preprocessing.crop_size.join("×")} → 256² · face=${x.preprocessing.face_detected ? "yes" : "no"}`, "info");
+        if (x.per_model) for (const [n, sc] of Object.entries(x.per_model)) log(`  ${n}: real ${pct(sc.AUTHENTIC)} · ai ${pct(sc.AI_GENERATED)} · ps ${pct(sc.MANIPULATED)}`, "sys");
+        for (const w of x.warnings || []) log(w, "warn");
+        log(`Verdict: ${a.verdict} · ${a.verdict === "AUTHENTIC" ? "confidence" : "risk"} ${pct(a.confidence)}`, a.verdict === "AUTHENTIC" ? "ok" : "warn");
+      } else log("Classification skipped: authenticity model offline.", "warn");
     }
     for (const f of r.forensics.metadata.flags) log(f.message, f.level === "warn" ? "warn" : "info");
   }
@@ -402,6 +416,7 @@
   // 11. Render report ───────────────────────────────────────────
   function resetReport() {
     state.current = null;
+    el.overlay.innerHTML = "";
     el.intelBody.classList.add("hidden");
     el.intelIdle.classList.remove("hidden");
     el.btnExport.disabled = true;
@@ -416,25 +431,60 @@
       </div>`;
   }
 
-  function offlineCard(what, envVar) {
+  function offlineCard(what, envVar, loadError) {
+    const help = loadError
+      ? `<p class="offline-help">The model files were found but failed to load: <code>${esc(loadError)}</code>. Fix it and restart the server (full traceback in the server console).</p>`
+      : `<p class="offline-help">Integrate a model in <code>app/detectors/</code> and set <code>${esc(envVar)}</code>. See README › “Plugging in a model”.</p>`;
     return {
       cls: "v-off",
       html: `
         <span class="verdict-stamp">NO MODEL</span>
         <div class="verdict-label">${esc(what)}</div>
         <div class="verdict-main">MODEL OFFLINE</div>
-        <div class="verdict-sub">Upload received and forensic layers completed. No classifier is plugged into this slot yet.</div>
-        <p class="offline-help">Integrate a model in <code>app/detectors/</code> and set <code>${esc(envVar)}</code>. See README › “Plugging in a model”.</p>`,
+        <div class="verdict-sub">Upload received and forensic layers completed. ${loadError ? "The classifier for this slot crashed while loading." : "No classifier is plugged into this slot yet."}</div>
+        ${help}`,
     };
   }
 
+  function mrzDetails(m) {
+    if (!m?.fields) return "";
+    const f = m.fields;
+    const rows = [
+      ["SURNAME", f.surname], ["GIVEN NAMES", f.given_names], ["PASSPORT NO.", f.passport_number],
+      ["NATIONALITY", f.nationality ? `${f.nationality}${f.nationality_name ? " · " + f.nationality_name : ""}` : "—"],
+      ["DATE OF BIRTH", f.birth_date || "invalid"], ["SEX", f.sex], ["DATE OF EXPIRY", f.expiry_date || "invalid"],
+      ["DOCUMENT TYPE", f.document_type], ...(f.personal_number ? [["PERSONAL NO.", f.personal_number]] : []),
+    ];
+    const expired = f.expiry_date && f.expiry_date < new Date().toISOString().slice(0, 10);
+    return `
+      ${m.warnings?.length ? `<ul class="flags model-warn">${m.warnings.map((w) => `<li class="warn">${esc(w)}</li>`).join("")}</ul>` : ""}
+      <div class="kv-list mrz-fields">${rows.map(([k, v]) => `<div><span class="k">${k}</span><span class="v">${esc(v || "—")}${k === "DATE OF EXPIRY" && expired ? ' <span class="tag off">EXPIRED</span>' : ""}</span></div>`).join("")}</div>
+      <div class="checks">${(m.checks || []).map((c) => `<span class="chk ${c.ok ? "ok" : "bad"}">${c.ok ? "✔" : "✖"} ${esc(c.label)}</span>`).join("")}</div>
+      <pre class="mrz-lines">${(m.mrz_lines || []).map(esc).join("\n")}</pre>
+      <div class="mi-tags"><span class="tag">${esc((m.device || "").toUpperCase())}</span><span class="tag">${esc(m.inference_ms)} ms</span>
+        <span class="tag">LINE CONF ${pct(m.line_confidence || 0)}</span><span class="tag">DET CONF ${pct(m.detector_confidence || 0)}</span></div>`;
+  }
+
   function passportCard(r) {
-    if (!r.country) return offlineCard("ISSUING COUNTRY", "FORGESCAN_PASSPORT_DETECTOR");
+    // model loaded and ran but returned nothing → it's "no MRZ", never "offline"
+    if (!r.country && ((r.mrz && r.mrz.found === false) || r.model?.loaded)) {
+      return {
+        cls: "v-warn",
+        html: `
+          <span class="verdict-stamp">NO MRZ</span>
+          <div class="verdict-label">MACHINE READABLE ZONE</div>
+          <div class="verdict-main">NO MRZ DETECTED</div>
+          <div class="verdict-sub">The two MRZ lines at the bottom of the passport photo page were not found. Upload the photo page, flat and in focus, with both lines fully visible.</div>`,
+      };
+    }
+    if (!r.country) return offlineCard("ISSUING COUNTRY", "FORGESCAN_PASSPORT_DETECTOR", r.model?.load_error);
     const c = r.country;
+    const m = r.mrz;
+    const invalid = m?.fields && !m.valid;
     return {
-      cls: c.known ? "v-ok" : "v-warn",
+      cls: invalid ? "v-bad" : c.known ? "v-ok" : "v-warn",
       html: `
-        <span class="verdict-stamp">${r.model.simulated ? "SIMULATED" : c.known ? "EXTRACTED" : "UNRESOLVED"}</span>
+        <span class="verdict-stamp">${r.model.simulated ? "SIMULATED" : invalid ? "CHECK FAILED" : m?.fields ? "MRZ VALID" : c.known ? "EXTRACTED" : "UNRESOLVED"}</span>
         <div class="verdict-label">ISSUING COUNTRY</div>
         <div class="country-row">
           <span class="flag" aria-hidden="true">${esc(c.flag)}</span>
@@ -443,7 +493,8 @@
             <div class="verdict-sub"><span class="iso">${esc(c.code)}</span>ICAO 9303 issuing-state code</div>
           </div>
         </div>
-        ${meter("EXTRACTION CONFIDENCE", c.confidence)}`,
+        ${meter("EXTRACTION CONFIDENCE", c.confidence)}
+        ${mrzDetails(m)}`,
     };
   }
 
@@ -453,22 +504,116 @@
     AI_GENERATED: { cls: "v-ai", title: "AI-GENERATED", sub: "Synthetic image (GAN / diffusion) likely." },
   };
 
+  const SCORE_ORDER = ["AUTHENTIC", "MANIPULATED", "AI_GENERATED"];
+  const SCORE_LABEL = { AUTHENTIC: "REAL", MANIPULATED: "PHOTOSHOPPED", AI_GENERATED: "AI-GENERATED" };
+  const STRATEGY_LABEL = {
+    face_crop: "Face detected in a wide shot → square crop around the face (35% margin)",
+    face_square: "Face detected → square crop centred on the face",
+    as_is: "Image already square and face-framed → used as-is",
+    center_square: "No face found → square centre crop",
+  };
+  const sortScores = (obj) => Object.entries(obj || {}).sort((x, y) => SCORE_ORDER.indexOf(x[0]) - SCORE_ORDER.indexOf(y[0]));
+
+  function modelDetails(a) {
+    const x = a.extra || {};
+    const prep = x.preprocessing;
+    const parts = [];
+
+    if (x.warnings?.length) {
+      parts.push(`<ul class="flags model-warn">${x.warnings.map((w) => `<li class="warn">${esc(w)}</li>`).join("")}</ul>`);
+    }
+    if (x.model_input || prep) {
+      parts.push(`
+        <div class="model-input">
+          ${x.model_input ? `<img src="${esc(x.model_input)}" alt="Exact image fed to the model" />` : ""}
+          <div class="mi-text">
+            <div class="k">MODEL INPUT · ${prep ? `${esc(prep.crop_size[0])}×${esc(prep.crop_size[1])} → 256×256` : "256×256"}</div>
+            <div class="mi-strategy">${esc(STRATEGY_LABEL[prep?.strategy] || prep?.strategy || "—")}</div>
+            <div class="mi-tags">
+              <span class="tag ${x.calibrated ? "ok" : "off"}">${x.calibrated ? "CALIBRATED" : "UNCALIBRATED"} T=${Number(x.temperature ?? 1).toFixed(3)}</span>
+              ${x.tta ? `<span class="tag ok">TTA FLIP</span>` : ""}
+              ${x.device ? `<span class="tag">${esc(x.device.toUpperCase())}</span>` : ""}
+              ${x.inference_ms != null ? `<span class="tag">${esc(x.inference_ms)} ms</span>` : ""}
+            </div>
+          </div>
+        </div>`);
+    }
+    if (x.per_model && Object.keys(x.per_model).length > 1) {
+      const rows = Object.entries(x.per_model).map(([name, sc]) => `
+        <div class="pm-row">
+          <span class="pm-name">${esc(name)}</span>
+          <div class="pm-bar">${sortScores(sc).map(([k, v]) => `<span class="pm-seg s-${k}" style="flex:${Math.max(v, 0.0001)}" title="${SCORE_LABEL[k]} ${pct(v)}"></span>`).join("")}</div>
+          <span class="pm-val">${pct(sc.AUTHENTIC ?? 0)} real</span>
+        </div>`).join("");
+      parts.push(`<div class="per-model"><div class="k">ENSEMBLE MEMBERS</div>${rows}</div>`);
+    }
+    return parts.join("");
+  }
+
   function imageCard(r) {
-    if (!r.authenticity) return offlineCard("AUTHENTICITY VERDICT", "FORGESCAN_IMAGE_DETECTOR");
+    if (!r.authenticity) return offlineCard("AUTHENTICITY VERDICT", "FORGESCAN_IMAGE_DETECTOR", r.model?.load_error);
     const a = r.authenticity;
     const s = VERDICT_STYLE[a.verdict] || { cls: "v-warn", title: a.verdict, sub: "" };
-    const order = ["AUTHENTIC", "MANIPULATED", "AI_GENERATED"];
-    const scores = Object.entries(a.scores || {}).sort((x, y) => order.indexOf(x[0]) - order.indexOf(y[0]));
+    const scores = sortScores(a.scores);
+    const authentic = a.verdict === "AUTHENTIC";
+    const threshold = a.extra?.threshold;
     return {
       cls: s.cls,
       html: `
-        <span class="verdict-stamp">${r.model.simulated ? "SIMULATED" : a.verdict === "AUTHENTIC" ? "CLEAR" : "ALERT"}</span>
+        <span class="verdict-stamp">${r.model.simulated ? "SIMULATED" : authentic ? "CLEAR" : "ALERT"}</span>
         <div class="verdict-label">AUTHENTICITY VERDICT</div>
         <div class="verdict-main">${esc(s.title)}</div>
-        <div class="verdict-sub">${esc(s.sub)}</div>
-        ${meter("CONFIDENCE", a.confidence)}
-        ${scores.length ? `<div class="score-list">${scores.map(([k, v]) => meter(k.replace("_", " "), v, `s-${k}`)).join("")}</div>` : ""}`,
+        <div class="verdict-sub">${esc(s.sub)}${threshold != null ? ` <span class="dim">· rule: real if P(real) ≥ ${pct(threshold)}</span>` : ""}</div>
+        ${meter(authentic ? "AUTHENTICITY CONFIDENCE" : "MANIPULATION RISK", a.confidence)}
+        ${scores.length ? `<div class="score-list">${scores.map(([k, v]) => meter(SCORE_LABEL[k] || k, v, `s-${k}`)).join("")}</div>` : ""}
+        ${modelDetails(a)}`,
     };
+  }
+
+  // MRZ lines (rotated quads) drawn over the passport image
+  function drawQuads(m) {
+    const img = el.imgOriginal;
+    const box = el.stageInner.getBoundingClientRect();
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const offX = (box.width - img.naturalWidth * scale) / 2;
+    const offY = (box.height - img.naturalHeight * scale) / 2;
+    const k = img.naturalWidth / (m.image_size?.[0] || img.naturalWidth);
+    const pts = (q) => q.map(([x, y]) => `${offX + x * k * scale},${offY + y * k * scale}`).join(" ");
+    const color = m.valid ? "var(--green)" : "var(--red)";
+    el.overlay.innerHTML = `<svg width="100%" height="100%" style="position:absolute;inset:0;overflow:visible">
+      ${m.quads.map((q, i) => `<polygon points="${pts(q)}" fill="none" stroke="${color}" stroke-width="2" style="filter:drop-shadow(0 0 4px ${color})"/>
+        <text x="${offX + q[0][0] * k * scale}" y="${offY + q[0][1] * k * scale - 5}" fill="${color}" font-size="10" letter-spacing="1.5">MRZ L${i + 1}</text>`).join("")}
+    </svg>`;
+  }
+
+  // Face box + model crop drawn over the target image
+  function drawOverlay(r) {
+    const ov = el.overlay;
+    ov.innerHTML = "";
+    const img = el.imgOriginal;
+    if (!img.naturalWidth || el.stage.classList.contains("hidden")) return;
+    if (r?.mrz?.quads?.length) return drawQuads(r.mrz);
+    const prep = r?.authenticity?.extra?.preprocessing;
+    if (!prep) return;
+
+    const box = el.stageInner.getBoundingClientRect();
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const offX = (box.width - img.naturalWidth * scale) / 2;
+    const offY = (box.height - img.naturalHeight * scale) / 2;
+    const k = img.naturalWidth / prep.image_size[0]; // source coords → displayed natural coords
+    const place = ([x1, y1, x2, y2], cls, label) => {
+      const d = document.createElement("div");
+      d.className = `ov-box ${cls}`;
+      Object.assign(d.style, {
+        left: `${offX + x1 * k * scale}px`, top: `${offY + y1 * k * scale}px`,
+        width: `${(x2 - x1) * k * scale}px`, height: `${(y2 - y1) * k * scale}px`,
+      });
+      d.dataset.label = label;
+      ov.appendChild(d);
+    };
+    const full = prep.crop_box[0] === 0 && prep.crop_box[1] === 0 && prep.crop_box[2] === prep.image_size[0] && prep.crop_box[3] === prep.image_size[1];
+    if (!full) place(prep.crop_box, "ov-crop", "MODEL CROP");
+    if (prep.face_box) place(prep.face_box, "ov-face", "FACE");
   }
 
   function renderReport(r) {
@@ -519,6 +664,7 @@
     ].map(([k, v]) => `<div><span class="k">${k}</span><span class="v">${esc(v)}</span></div>`).join("");
 
     $$(".h-item", el.history).forEach((n) => n.classList.toggle("active", n.dataset.id === r.scan_id));
+    if (el.imgOriginal.complete) drawOverlay(r);
   }
 
   function bindTabs() {
@@ -530,7 +676,10 @@
 
   // 12. History & export ────────────────────────────────────────
   function historyBadge(r) {
-    if (r.mode === "passport") return r.country ? [r.country.code, "cy"] : ["NO MODEL", "off"];
+    if (r.mode === "passport") {
+      if (r.country) return [r.country.code + (r.mrz?.fields && !r.mrz.valid ? " ✖" : ""), r.mrz?.fields && !r.mrz.valid ? "bad" : "cy"];
+      return r.mrz?.found === false ? ["NO MRZ", "off"] : ["NO MODEL", "off"];
+    }
     if (!r.authenticity) return ["NO MODEL", "off"];
     return { AUTHENTIC: ["REAL", "ok"], MANIPULATED: ["EDITED", "bad"], AI_GENERATED: ["AI", "ai"] }[r.authenticity.verdict] || [r.authenticity.verdict, "off"];
   }
@@ -625,6 +774,7 @@
     bindIntake();
     bindViewer();
     bindTabs();
+    addEventListener("resize", () => state.current && drawOverlay(state.current));
     bindKeys();
     startClock();
     startMatrix();

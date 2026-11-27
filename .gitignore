@@ -4,5 +4,8 @@ __pycache__/
 venv/
 .pytest_cache/
 .env
+
+# model weights stay out of git (too large); configs are tracked
 models/*
 !models/README.md
+!models/forensics_config.json

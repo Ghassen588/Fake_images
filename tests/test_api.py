@@ -12,17 +12,25 @@ def _png(color=(30, 120, 200), size=(320, 200), fmt="PNG", **save_kw) -> bytes:
     return buf.getvalue()
 
 
-def _client(monkeypatch, demo: bool) -> TestClient:
-    """Fresh app with fresh settings + registry for each mode."""
+def _client(monkeypatch, demo: bool, models_dir=None) -> TestClient:
+    """Fresh app with fresh settings + registry for each mode.
+
+    models_dir defaults to an empty folder so these tests behave the same
+    whether or not real weights are present in models/.
+    """
     import importlib
+    import tempfile
 
     monkeypatch.setenv("FORGESCAN_DEMO", "1" if demo else "0")
+    monkeypatch.setenv("FORGESCAN_MODELS_DIR", str(models_dir or tempfile.mkdtemp(prefix="fs_models_")))
     import app.core.config as config
     importlib.reload(config)
     import app.detectors.registry as registry
     importlib.reload(registry)
     import app.services.forensics as forensics
     importlib.reload(forensics)
+    import app.detectors.face_forensics as face_forensics
+    importlib.reload(face_forensics)
     import app.services.analysis as analysis
     importlib.reload(analysis)
     import app.api.routes as routes

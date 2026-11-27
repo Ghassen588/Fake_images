@@ -43,6 +43,8 @@ def analyze_passport(filename: str, data: bytes) -> dict:
     country = None
     if result is not None:
         country = {**resolve_country(result.code), "confidence": round(float(result.confidence), 4), "extra": result.extra}
+    # model ran but found nothing → tell the UI apart from "no model"
+    mrz = result.extra if result is not None else ({"found": False} if detector.loaded else None)
 
     return {
         "scan_id": _scan_id("PSP"),
@@ -51,6 +53,7 @@ def analyze_passport(filename: str, data: bytes) -> dict:
         "file": _file_block(filename, loaded),
         "model": detector.info(),
         "country": country,
+        "mrz": mrz,
         "forensics": _forensics_block(loaded),
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
     }

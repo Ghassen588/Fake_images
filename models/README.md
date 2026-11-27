@@ -1,8 +1,12 @@
 # models/
 
-Put trained weights here (`.pt`, `.onnx`, `.tflite`…). This folder is git-ignored except for this file.
+Weights are git-ignored (too large for GitHub). Put these files here:
 
-Suggested names used by `app/detectors/example_template.py`:
+| File | From | Size |
+|---|---|---|
+| `convnext_small_3class.pth` | Kaggle notebook output `face_forensics_v2/` | ~198 MB |
+| `efficientnet_b2_3class.pth` | Kaggle notebook output `face_forensics_v2/` | ~31 MB |
+| `forensics_config.json` | tracked in git; replace with the calibrated one from `kaggle/calibrate_and_export.py` | 1 KB |
 
-- `image_detector.pt` — authenticity classifier (AUTHENTIC / MANIPULATED / AI_GENERATED)
-- `passport_detector.*` — whatever your country-extraction pipeline needs
+With both `.pth` files present, the app picks the ensemble automatically (`FORGESCAN_IMAGE_DETECTOR=auto`).
+If only one is present, it runs that model alone.

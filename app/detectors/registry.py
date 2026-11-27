@@ -24,7 +24,29 @@ def _import_class(path: str):
     return getattr(importlib.import_module(module_name), class_name)
 
 
+def _resolve_auto(spec: str, base_cls) -> str:
+    """'auto' picks the trained ensemble for images when its weights are present."""
+    if spec != "auto":
+        return spec
+    if settings.demo_mode:
+        return "placeholder"
+    if base_cls is ImageDetector:
+        from .face_forensics import checkpoints_present
+        if checkpoints_present():
+            return "face_forensics"
+    if base_cls is PassportDetector:
+        from .passport_mrz import mrz_models_present
+        if mrz_models_present():
+            return "mrz"
+    return "placeholder"
+
+
 def _build(spec: str, placeholder, demo, base_cls):
+    spec = _resolve_auto(spec, base_cls)
+    if spec == "face_forensics":
+        spec = "app.detectors.face_forensics:FaceForensicsImageDetector"
+    if spec == "mrz":
+        spec = "app.detectors.passport_mrz:MRZPassportDetector"
     if spec == "placeholder":
         cls = demo if settings.demo_mode else placeholder
     elif spec == "demo":
@@ -36,10 +58,11 @@ def _build(spec: str, placeholder, demo, base_cls):
     detector = cls()
     try:
         detector.load()
-    except Exception:  # a broken model must not take the whole console down
+    except Exception as exc:  # a broken model must not take the whole console down
         log.exception("Failed to load detector %s — falling back to placeholder", spec)
         detector = placeholder()
         detector.load()
+        detector.load_error = f"{type(exc).__name__}: {exc}"[:300]
     log.info("Detector ready: %s (loaded=%s, simulated=%s)", detector.name, detector.loaded, detector.simulated)
     return detector
 

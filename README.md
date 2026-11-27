@@ -6,9 +6,9 @@ Part of *Project 1: Lightweight Fake / Tampered Image Detector* (Green AI + Cybe
 | Mode | What it does today | What plugs in later |
 |---|---|---|
 | **01 · Passport analysis** | Upload, validation, ELA, EXIF, hashes | Country-extraction model → name, ISO code, flag, confidence |
-| **02 · Photo authenticity** | Upload, validation, ELA, EXIF + editing-software detection, hashes | Classifier → AUTHENTIC / PHOTOSHOPPED / AI-GENERATED + scores |
+| **02 · Photo authenticity** | **Kaggle ensemble (ConvNeXt-Small + EfficientNet-B2)** → REAL / PHOTOSHOPPED / AI-GENERATED, plus ELA, EXIF, hashes | — |
 
-Until a model is connected, the console shows **MODEL OFFLINE** for that slot instead of an invented answer. Everything else already runs on real data.
+If a model's weights are missing, its slot shows **MODEL OFFLINE** instead of an invented answer. Everything else still runs on real data.
 
 ---
 
@@ -17,7 +17,10 @@ Until a model is connected, the console shows **MODEL OFFLINE** for that slot in
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
+# CPU-only PyTorch (≈200 MB instead of ≈2.5 GB). Skip this line if you have an NVIDIA GPU.
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
+# put convnext_small_3class.pth and efficientnet_b2_3class.pth in models/
 
 python run.py                      # → http://127.0.0.1:8000
 python run.py --demo               # simulated model outputs, to preview the full UI
@@ -52,13 +55,16 @@ forgescan/
 │   ├── services/
 │   │   ├── analysis.py         # scan pipeline: validate → forensics → model → report
 │   │   ├── forensics.py        # image validation, hashes, EXIF, Error Level Analysis
+│   │   ├── preprocessing.py    # face-aware square crop matched to the training data
 │   │   └── countries.py        # ICAO/ISO code → country name + flag
 │   └── detectors/
 │       ├── base.py             # ★ model contracts (PassportDetector, ImageDetector)
 │       ├── placeholder.py      # offline + demo detectors
-│       ├── registry.py         # picks the detector from config
+│       ├── registry.py         # picks the detector from config ("auto" finds the weights)
+│       ├── face_forensics.py   # ★ Kaggle ensemble: TTA, temperature, verdict rule
 │       └── example_template.py # ★ starting point for your models
-├── models/                     # put weights here (git-ignored)
+├── models/                     # weights (git-ignored) + forensics_config.json (tracked)
+├── kaggle/calibrate_and_export.py  # run on Kaggle: calibration + preprocessing study
 ├── static/                     # frontend (no build step)
 │   ├── index.html
 │   ├── css/style.css
@@ -68,6 +74,47 @@ forgescan/
 ```
 
 ---
+
+## Passport model (Kaggle MRZ reader)
+
+Reads the two MRZ lines at the bottom of the passport photo page and extracts surname, given names,
+issuing country, nationality, passport number, date of birth, sex and expiry date, then validates the
+5 ICAO check digits. A failed check digit is flagged as a misread or a possible forgery.
+
+Put the Kaggle export (`mrz_export.zip`) files here; the app picks them up automatically:
+```
+models/passport/
+├── mrz_detector.pt      # YOLO11n-OBB, finds the two MRZ lines (any rotation)
+├── mrz_recognizer.pt    # CRNN + CTC, reads 44 characters per line
+└── mrz_config.json      # detector input size / threshold + training metrics
+```
+(`.pt` files may download as `.zip`: rename them back to `.pt`, don't unzip.)
+The reading code is vendored in `app/services/mrz_reader.py` (same file as in the export).
+
+## Photo-authenticity model (Kaggle ensemble)
+
+Source: Kaggle notebook `notebook44e53f2014`. Three classes (normal / ai_generated / photoshopped),
+trained on FFHQ, StyleGAN (140k), SFHQ-T2I diffusion faces, CIPLAB and FFHQR retouches.
+
+| Member | Val macro-acc | Checkpoint | Ensemble weight |
+|---|---|---|---|
+| ConvNeXt-Small (in22k) | 93.07% (epoch 8/8) | `convnext_small_3class.pth` | 0.65 |
+| EfficientNet-B2 (Noisy Student) | 90.80% (epoch 5/8, run ran out of RAM) | `efficientnet_b2_3class.pth` | 0.35 |
+
+**Inference pipeline** (`app/services/preprocessing.py` → `app/detectors/face_forensics.py`):
+
+1. EXIF orientation fixed, transparency flattened onto white.
+2. Face-aware square crop. The models only ever saw face-centred square portraits:
+   - small face in a wide shot → square crop around the face with 35% margin (notebook rule, improved: picks the most confident face, not the largest, and shifts the square instead of cutting it);
+   - large face in a non-square photo → square crop centred on the face (the notebook would have squashed it);
+   - no face → used as-is if almost square (aspect 0.92–1.08, the training range), otherwise square centre crop. A warning is shown, because the model is face-specific.
+3. `Resize((256,256), BICUBIC) → ToTensor → Normalize(ImageNet)`: byte-for-byte the notebook's `eval_tf` (enforced by a test).
+4. Horizontal-flip TTA, weighted logit ensemble, `softmax(logits / temperature)`.
+5. Verdict: REAL if P(real) ≥ threshold (0.50), otherwise AI-GENERATED or PHOTOSHOPPED, whichever is larger.
+
+**Not** applied on purpose: ELA, denoising, sharpening, JPEG re-compression. The models were never trained on those, so they would only add a train/serve mismatch. ELA is still computed, but only as a separate visual layer for the analyst.
+
+**Calibration.** The Kaggle run crashed before the calibration cell, so `models/forensics_config.json` ships with `temperature = 1.0` (shown as UNCALIBRATED in the UI). Run `kaggle/calibrate_and_export.py` on Kaggle and copy the resulting `forensics_config.json` into `models/`.
 
 ## Plugging in a model
 
@@ -98,7 +145,11 @@ The status pills turn green (**LOADED**) and results appear automatically. If a 
 | Variable | Default | Meaning |
 |---|---|---|
 | `FORGESCAN_PASSPORT_DETECTOR` | `placeholder` | `placeholder`, `demo`, or `module:Class` |
-| `FORGESCAN_IMAGE_DETECTOR` | `placeholder` | same |
+| `FORGESCAN_IMAGE_DETECTOR` | `auto` | `auto` = Kaggle ensemble if weights are in `models/`, else placeholder; also `face_forensics`, `placeholder`, `demo`, `module:Class` |
+| `FORGESCAN_MODELS_DIR` | `models/` | where weights + `forensics_config.json` live |
+| `FORGESCAN_DEVICE` | `auto` | `cpu`, `cuda`, `cuda:0` … |
+| `FORGESCAN_FACE_CROP` | `1` | `0` disables face detection/cropping |
+| `FORGESCAN_TTA` | `1` | `0` disables flip TTA (≈2× faster, slightly less accurate) |
 | `FORGESCAN_DEMO` | `0` | `1` = simulated outputs for both placeholders |
 | `FORGESCAN_MAX_UPLOAD_MB` | `15` | upload limit |
 | `FORGESCAN_ELA_QUALITY` | `90` | JPEG quality used for ELA |

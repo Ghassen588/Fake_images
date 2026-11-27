@@ -31,6 +31,14 @@ def create_app() -> FastAPI:
     if settings.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
 
+    @app.middleware("http")
+    async def no_stale_frontend(request, call_next):
+        # Make the browser revalidate the page and its JS/CSS, so an old app.js is never kept
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.include_router(router)
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
 

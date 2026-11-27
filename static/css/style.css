@@ -401,6 +401,45 @@ b { font-weight: 600; }
 .offline-help { margin: 12px 0 0; padding: 10px 12px; font-size: 11px; color: var(--text-dim); border-left: 2px solid var(--amber); background: rgba(0,0,0,.3); }
 .offline-help code { color: var(--amber); }
 
+/* Model details (photo authenticity) */
+.model-warn { margin: 14px 0 0; }
+.model-input { display: flex; gap: 12px; margin-top: 14px; padding: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.3); }
+.model-input img { width: 96px; height: 96px; flex-shrink: 0; object-fit: cover; border: 1px solid var(--v, var(--accent)); image-rendering: auto; }
+.mi-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mi-strategy { font-size: 11px; color: var(--text); }
+.mi-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.mi-tags .tag { margin-left: 0; color: var(--text-dim); }
+.mi-tags .tag.ok { color: var(--green); }
+.mi-tags .tag.off { color: var(--amber); }
+.per-model { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.pm-row { display: grid; grid-template-columns: 120px 1fr 78px; gap: 10px; align-items: center; font-size: 11px; }
+.pm-name { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-bar { display: flex; height: 8px; border: 1px solid var(--line); overflow: hidden; }
+.pm-seg { background: var(--v); box-shadow: 0 0 6px var(--v); }
+.pm-val { text-align: right; color: var(--text); }
+
+/* Passport MRZ details */
+.mrz-fields { margin-top: 14px; }
+.mrz-fields .v { font-weight: 600; letter-spacing: .04em; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.chk { font-size: 10px; letter-spacing: .08em; padding: 3px 7px; border: 1px solid currentColor; }
+.chk.ok { color: var(--green); } .chk.bad { color: var(--red); background: rgba(255, 46, 77, .08); }
+.mrz-lines {
+  margin: 12px 0 10px; padding: 10px 12px; overflow-x: auto; font: 600 12px/1.6 var(--font-mono);
+  letter-spacing: .12em; color: var(--text); background: rgba(0,0,0,.45); border-left: 2px solid var(--v, var(--accent));
+}
+
+/* Face / crop overlay on the target viewer */
+.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.ov-box { position: absolute; border: 2px solid var(--amber); box-shadow: 0 0 10px rgba(255,184,0,.5); }
+.ov-box::after {
+  content: attr(data-label); position: absolute; left: -2px; top: -18px; padding: 1px 5px;
+  font-size: 9px; letter-spacing: .14em; color: #000; background: var(--amber); white-space: nowrap;
+}
+.ov-crop { border-style: dashed; border-color: var(--accent); box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
+.ov-crop::after { background: var(--accent); top: auto; bottom: -18px; }
+.viewer.scanning .overlay { display: none; }
+
 /* Tabs */
 .tabs { display: flex; border-bottom: 1px solid var(--line); }
 .tab {
