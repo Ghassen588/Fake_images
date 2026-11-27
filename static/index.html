@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FORGESCAN // Forgery Intelligence Console</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2305080a'/><path d='M6 6h8v3H9v5h4v3H9v9H6z M17 6h9v3h-6v5h5v3h-5v6h6v3h-9z' fill='%2300ff9c'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <!-- ═══ Ambient layers ═══ -->
+  <canvas id="matrix" aria-hidden="true"></canvas>
+  <div class="fx-grid" aria-hidden="true"></div>
+  <div class="fx-scanlines" aria-hidden="true"></div>
+  <div class="fx-vignette" aria-hidden="true"></div>
+
+  <!-- ═══ Boot sequence ═══ -->
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <pre id="boot-log" class="boot-log"></pre>
+    <div class="boot-skip">[ press any key to skip ]</div>
+  </div>
+
+  <div class="shell">
+    <!-- ═══ Top bar ═══ -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <span class="glitch" data-text="FORGESCAN">FORGESCAN</span>
+        </div>
+        <div class="brand-sub">// FORGERY INTELLIGENCE CONSOLE <span class="dim">v<span id="app-version">1.0.0</span></span></div>
+      </div>
+
+      <div class="status-strip">
+        <div class="pill" id="pill-core"><span class="led"></span>CORE <b>LINKING…</b></div>
+        <div class="pill" id="pill-passport"><span class="led"></span>PSP-MODEL <b>—</b></div>
+        <div class="pill" id="pill-image"><span class="led"></span>IMG-MODEL <b>—</b></div>
+        <div class="pill pill-plain"><span class="dim">SESSION</span> <b id="session-id">————</b></div>
+        <div class="pill pill-plain clock"><span class="dim">UTC</span> <b id="clock">00:00:00</b></div>
+      </div>
+    </header>
+
+    <div id="demo-banner" class="demo-banner hidden">
+      ⚠ SIMULATION MODE — model outputs are randomly generated for UI preview. Do not use for real decisions.
+    </div>
+
+    <!-- ═══ Mode selector ═══ -->
+    <nav class="modes" role="tablist" aria-label="Analysis mode">
+      <button class="mode active" role="tab" aria-selected="true" data-mode="passport">
+        <span class="mode-idx">01</span>
+        <span class="mode-text">
+          <span class="mode-title">PASSPORT ANALYSIS</span>
+          <span class="mode-desc">Issuing-country extraction · document forensics</span>
+        </span>
+        <span class="mode-key">[1]</span>
+      </button>
+      <button class="mode" role="tab" aria-selected="false" data-mode="image">
+        <span class="mode-idx">02</span>
+        <span class="mode-text">
+          <span class="mode-title">PHOTO AUTHENTICITY</span>
+          <span class="mode-desc">AI-generated / photoshopped vs. real</span>
+        </span>
+        <span class="mode-key">[2]</span>
+      </button>
+    </nav>
+
+    <!-- ═══ Main grid ═══ -->
+    <main class="grid">
+      <!-- ── Target panel ── -->
+      <section class="panel panel-target" aria-labelledby="target-title">
+        <div class="panel-head">
+          <h2 id="target-title"><span class="hash">#</span> TARGET <span class="dim" id="target-kind">// PASSPORT DOCUMENT</span></h2>
+          <div class="view-toggle hidden" id="view-toggle" role="group" aria-label="Viewer layer">
+            <button class="vt active" data-view="original">ORIGINAL</button>
+            <button class="vt" data-view="ela">ELA</button>
+            <button class="vt" data-view="split">SPLIT</button>
+          </div>
+        </div>
+
+        <div class="viewer" id="viewer">
+          <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+
+          <!-- Drop zone -->
+          <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
+            <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/bmp,image/tiff" hidden />
+            <div class="dz-reticle" aria-hidden="true">
+              <svg viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" class="r1" />
+                <circle cx="60" cy="60" r="38" class="r2" />
+                <path d="M60 0v22M60 98v22M0 60h22M98 60h22" class="cross" />
+                <path d="M48 66l12-14 12 14M60 52v30" class="arrow" />
+              </svg>
+            </div>
+            <div class="dz-title" id="dz-title">DROP PASSPORT SCAN</div>
+            <div class="dz-sub">or <u>click to browse</u> · JPG PNG WEBP BMP TIFF · max <span id="max-mb">15</span> MB</div>
+          </label>
+
+          <!-- Stage -->
+          <div class="stage hidden" id="stage">
+            <div class="stage-inner" id="stage-inner">
+              <img id="img-original" alt="Uploaded target" />
+              <img id="img-ela" class="layer-ela" alt="Error level analysis heatmap" />
+              <div class="split-handle" id="split-handle" aria-hidden="true"></div>
+            </div>
+            <div class="scanbeam" aria-hidden="true"></div>
+            <div class="hud-grid" aria-hidden="true"></div>
+            <div class="hud-label hud-tl" id="hud-tl">TGT://—</div>
+            <div class="hud-label hud-br" id="hud-br">—×— px</div>
+          </div>
+        </div>
+
+        <div class="file-strip" id="file-strip">
+          <div><span class="k">FILE</span><span class="v" id="fs-name">—</span></div>
+          <div><span class="k">SIZE</span><span class="v" id="fs-size">—</span></div>
+          <div><span class="k">TYPE</span><span class="v" id="fs-type">—</span></div>
+          <div><span class="k">DIM</span><span class="v" id="fs-dim">—</span></div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="btn-scan" disabled>
+            <span class="btn-glyph">▶</span> EXECUTE SCAN <span class="kbd">ENTER</span>
+          </button>
+          <button class="btn" id="btn-clear" disabled>✕ CLEAR <span class="kbd">ESC</span></button>
+        </div>
+      </section>
+
+      <!-- ── Intelligence panel ── -->
+      <section class="panel panel-intel" aria-labelledby="intel-title">
+        <div class="panel-head">
+          <h2 id="intel-title"><span class="hash">#</span> INTELLIGENCE REPORT</h2>
+          <button class="btn btn-sm" id="btn-export" disabled title="Download JSON report">⤓ EXPORT</button>
+        </div>
+
+        <!-- Idle -->
+        <div class="intel-idle" id="intel-idle">
+          <div class="idle-radar" aria-hidden="true"><div class="sweep"></div></div>
+          <p>AWAITING TARGET</p>
+          <p class="dim small">Load a file in the target panel and execute a scan.</p>
+        </div>
+
+        <!-- Results -->
+        <div class="intel-body hidden" id="intel-body">
+          <div class="scan-meta">
+            <span>SCAN <b id="r-scan-id">—</b></span>
+            <span>T+<b id="r-elapsed">—</b>ms</span>
+            <span id="r-model-tag" class="tag">—</span>
+          </div>
+
+          <!-- Primary verdict card (filled by JS) -->
+          <div class="verdict" id="verdict"></div>
+
+          <!-- Forensic tabs -->
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="ela">ELA</button>
+            <button class="tab" data-tab="meta">METADATA</button>
+            <button class="tab" data-tab="hash">FINGERPRINT</button>
+          </div>
+
+          <div class="tab-pane" data-pane="ela">
+            <div class="kv-grid" id="ela-stats"></div>
+            <p class="note">Error Level Analysis re-saves the image at a fixed JPEG quality and amplifies the difference. Regions edited after the last save often glow brighter than their surroundings. Use the <b>ELA</b> / <b>SPLIT</b> views in the target panel to inspect.</p>
+          </div>
+          <div class="tab-pane hidden" data-pane="meta">
+            <ul class="flags" id="meta-flags"></ul>
+            <div class="kv-list" id="meta-exif"></div>
+          </div>
+          <div class="tab-pane hidden" data-pane="hash">
+            <div class="kv-list mono-break" id="hash-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Terminal ── -->
+      <section class="panel panel-term" aria-labelledby="term-title">
+        <div class="panel-head">
+          <h2 id="term-title"><span class="hash">#</span> OPS LOG</h2>
+          <button class="btn btn-sm" id="btn-clear-log">CLR</button>
+        </div>
+        <div class="terminal" id="terminal" aria-live="polite"></div>
+      </section>
+
+      <!-- ── History ── -->
+      <section class="panel panel-history" aria-labelledby="hist-title">
+        <div class="panel-head">
+          <h2 id="hist-title"><span class="hash">#</span> SCAN HISTORY <span class="dim" id="hist-count">[0]</span></h2>
+        </div>
+        <ol class="history" id="history">
+          <li class="history-empty">No scans in this session.</li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>FORGESCAN · Green-AI forgery detection</span>
+      <span class="dim">[1][2] mode · [O] open · [ENTER] scan · [ESC] clear</span>
+      <a href="/docs" target="_blank" rel="noopener">API ▸ /docs</a>
+    </footer>
+  </div>
+
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>
