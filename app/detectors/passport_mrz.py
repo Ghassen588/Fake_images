@@ -13,11 +13,14 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from app.core.config import settings
 from app.services.countries import resolve_country
+from app.services.document_checks import run_document_checks
 from app.services.passport_preprocessing import PassportPreprocessor
+from app.services.preprocessing import to_rgb
 
 from .base import CountryResult, PassportDetector
 
@@ -117,10 +120,18 @@ class MRZPassportDetector(PassportDetector):
         if not f["valid"]:
             failed = ", ".join(c["label"] for c in checks if not c["ok"])
             warnings.append(f"Check digit mismatch ({failed}): either a misread or a forged/altered MRZ.")
-        if f["birth_date"] is None or f["expiry_date"] is None:
-            warnings.append("A date in the MRZ is not a real calendar date.")
         if f["issuing_country"] and nationality and f["issuing_country"] != f["nationality"]:
             warnings.append("Issuing country differs from nationality (legitimate in some cases, worth a look).")
+
+        # document-level checks (specimen, dates, number format, printed zone vs MRZ),
+        # on the page turned the way the MRZ was read
+        t1 = time.perf_counter()
+        page = np.asarray(to_rgb(image))
+        if outcome.variant in ("rotate90", "rotate270"):
+            page = np.rot90(page, k=-1 if outcome.variant == "rotate90" else 1)
+        doc_checks = run_document_checks(f, page) if settings.document_checks else None
+        if doc_checks:
+            doc_checks["ms"] = round((time.perf_counter() - t1) * 1000, 1)
 
         return CountryResult(
             code=f["issuing_country"] or "XXX",
@@ -142,6 +153,7 @@ class MRZPassportDetector(PassportDetector):
                     "personal_number": f["personal_number"],
                 },
                 "checks": checks,
+                "document_checks": doc_checks,
                 "mrz_lines": res.lines,
                 "quads": res.quads,
                 "image_size": list(outcome.original_size),

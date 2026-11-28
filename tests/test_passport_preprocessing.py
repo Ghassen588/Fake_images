@@ -215,6 +215,8 @@ def test_text_that_is_not_an_mrz_is_rejected():
 
     garbage = MRZResult(found=True, fields=parse_td3("BUNDESREPUBLVKDEUTSCHLAN06", "<<<<<<PERSONALAUSVVEXSVD00C0WQP<W0"),
                         structure=td3_structure_score("BUNDESREPUBLVKDEUTSCHLAN06", "<<<<<<PERSONALAUSVVEXSVD00C0WQP<W0"))
-    assert not MRZReader.is_plausible(garbage)
+    reader = MRZReader.__new__(MRZReader)
+    reader.code_validator = None
+    assert not reader.is_plausible(garbage)
     real = MRZResult(found=True, fields=parse_td3(L1, L2), structure=td3_structure_score(L1, L2))
-    assert MRZReader.is_plausible(real)
+    assert reader.is_plausible(real)

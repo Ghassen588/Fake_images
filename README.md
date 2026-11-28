@@ -126,6 +126,21 @@ while check digits still fail.
 
 The report shows which variant succeeded, every attempt and the quality metrics.
 
+### Document checks (`app/services/document_checks.py`)
+
+A valid MRZ proves little alone: the check-digit algorithm is public, so forgers compute correct digits.
+After the MRZ is read, these checks run and appear in the report as pass / warn / fail / skip:
+
+| Check | Fails or warns when |
+|---|---|
+| Specimen / sample | Issuer is UTO (Utopia, ICAO's fictional state), a published sample identity (Erika Mustermann, Anna Maria Eriksson…), or a word such as SPECIMEN / MUSTER is printed on the page |
+| Date logic | A date is not a real calendar date, birth is in the future, age over 120, expiry before birth, or validity over 10 years |
+| Validity | The document has expired (warn) |
+| Passport-number format | The number does not match its issuer's pattern (D, GBR, USA, FRA so far; others skip) |
+| Printed zone vs MRZ | The page is read with OCR (RapidOCR, CPU, ~2–4 s) and the MRZ's surname, given names, number, birth and expiry dates are looked for in it. Two key fields missing → fail (altered MRZ or substituted page); one → warn; softened to warn when the MRZ itself fails its check digits (likely a misread) |
+
+Disable with `FORGESCAN_DOCUMENT_CHECKS=0`. Without `rapidocr_onnxruntime` installed, the printed-zone check reports `skip`.
+
 ## Photo-authenticity model (Kaggle ensemble)
 
 Source: Kaggle notebook `notebook44e53f2014`. Three classes (normal / ai_generated / photoshopped),

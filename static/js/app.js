@@ -399,6 +399,10 @@
         log(`MRZ: ${m.fields.surname} / ${m.fields.given_names} · No. ${m.fields.passport_number} · ${m.valid ? "all check digits valid" : "CHECK DIGITS FAILED"}`, m.valid ? "ok" : "err");
         for (const line of m.mrz_lines || []) log(`  ${line}`, "sys");
         for (const w of m.warnings || []) log(w, "warn");
+        for (const c of m.document_checks?.checks || []) {
+          if (c.status === "fail") log(`${c.label}: ${c.detail}`, "err");
+          else if (c.status === "warn") log(`${c.label}: ${c.detail}`, "warn");
+        }
       }
     } else {
       const a = r.authenticity;
@@ -460,10 +464,29 @@
       ${m.warnings?.length ? `<ul class="flags model-warn">${m.warnings.map((w) => `<li class="warn">${esc(w)}</li>`).join("")}</ul>` : ""}
       <div class="kv-list mrz-fields">${rows.map(([k, v]) => `<div><span class="k">${k}</span><span class="v">${esc(v || "—")}${k === "DATE OF EXPIRY" && expired ? ' <span class="tag off">EXPIRED</span>' : ""}</span></div>`).join("")}</div>
       <div class="checks">${(m.checks || []).map((c) => `<span class="chk ${c.ok ? "ok" : "bad"}">${c.ok ? "✔" : "✖"} ${esc(c.label)}</span>`).join("")}</div>
+      ${docChecks(m.document_checks)}
       <pre class="mrz-lines">${(m.mrz_lines || []).map(esc).join("\n")}</pre>
       <div class="mi-tags"><span class="tag">${esc((m.device || "").toUpperCase())}</span><span class="tag">${esc(m.inference_ms)} ms</span>
         <span class="tag">LINE CONF ${pct(m.line_confidence || 0)}</span><span class="tag">DET CONF ${pct(m.detector_confidence || 0)}</span></div>
       ${prepDetails(m.preprocessing)}`;
+  }
+
+  const DOC_STATUS = { pass: ["ok", "✔"], warn: ["warn", "!"], fail: ["bad", "✖"], skip: ["skip", "–"] };
+
+  function docChecks(dc) {
+    if (!dc) return "";
+    const rows = (dc.checks || []).map((c) => {
+      const [cls, icon] = DOC_STATUS[c.status] || DOC_STATUS.skip;
+      return `<div class="doc-check ${cls}"><span class="chk ${cls}">${icon} ${esc(c.label)}</span><span class="dc-detail">${esc(c.detail)}</span></div>`;
+    }).join("");
+    const viz = (dc.printed_zone || []).map((x) =>
+      `<span class="chk ${x.found ? "ok" : "warn"}" title="MRZ value: ${esc(x.mrz)}">${x.found ? "✔" : "?"} ${esc(x.label)}</span>`).join("");
+    return `
+      <div class="doc-checks">
+        <div class="k">DOCUMENT CHECKS · ${esc((dc.summary || "").toUpperCase())}${dc.ms != null ? ` · ${esc(dc.ms)} ms` : ""}</div>
+        ${rows}
+        ${viz ? `<div class="checks viz-fields"><span class="k">PRINTED ZONE</span>${viz}</div>` : ""}
+      </div>`;
   }
 
   const PREP_LABEL = {
@@ -510,10 +533,15 @@
     const c = r.country;
     const m = r.mrz;
     const invalid = m?.fields && !m.valid;
+    const dc = m?.document_checks;
+    const docFail = dc?.summary === "fail", docWarn = dc?.summary === "warn";
+    const stamp = r.model.simulated ? "SIMULATED" : dc?.specimen ? "SPECIMEN" : invalid ? "CHECK FAILED"
+      : docFail ? "DOC CHECKS FAILED" : docWarn ? "REVIEW" : m?.fields ? "MRZ VALID" : c.known ? "EXTRACTED" : "UNRESOLVED";
     return {
-      cls: invalid ? "v-bad" : c.known ? "v-ok" : "v-warn",
+      cls: invalid || docFail ? "v-bad" : docWarn || !c.known ? "v-warn" : "v-ok",
       html: `
-        <span class="verdict-stamp">${r.model.simulated ? "SIMULATED" : invalid ? "CHECK FAILED" : m?.fields ? "MRZ VALID" : c.known ? "EXTRACTED" : "UNRESOLVED"}</span>
+        <span class="verdict-stamp">${stamp}</span>
+        ${dc?.specimen ? `<div class="verdict-sub specimen-note">Specimen or sample document: not a real passport.</div>` : ""}
         <div class="verdict-label">ISSUING COUNTRY</div>
         <div class="country-row">
           <span class="flag" aria-hidden="true">${esc(c.flag)}</span>

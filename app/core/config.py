@@ -37,6 +37,9 @@ class Settings:
     face_crop: bool = _env_bool("FORGESCAN_FACE_CROP", True)
     tta: bool = _env_bool("FORGESCAN_TTA", True)                 # horizontal-flip TTA, as in the notebook
 
+    # Passport document checks after the MRZ read: specimen, dates, number format, printed zone vs MRZ (page OCR)
+    document_checks: bool = _env_bool("FORGESCAN_DOCUMENT_CHECKS", True)
+
     # Demo mode swaps both placeholders for simulated detectors (UI testing only)
     demo_mode: bool = _env_bool("FORGESCAN_DEMO", False)
 

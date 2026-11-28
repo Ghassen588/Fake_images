@@ -520,13 +520,20 @@ class MRZReader:
         best.candidates = sorted(candidates, key=lambda c: -c["score"])
         return best
 
-    @staticmethod
-    def is_plausible(res: MRZResult) -> bool:
-        """Does the best reading look like a TD3 MRZ at all? Needs the layout (≥3 of the
-        6 structure cues) or at least 2 informative check digits passing."""
-        c = res.fields.get("checks", {})
+    def is_plausible(self, res: MRZResult) -> bool:
+        """Does the best reading look like a TD3 MRZ at all? At least 2 informative check
+        digits passing, or the layout (≥3 of the 6 structure cues) plus some real content:
+        a real calendar date or (with a code validator) a real state code. Layout alone is
+        not enough: other text on the page, read rotated, can look like '<'-padded lines."""
+        f = res.fields
+        c = f.get("checks", {})
         informative = sum(bool(c.get(k)) for k in ("number", "birth_date", "expiry_date", "composite"))
-        return res.structure >= 3 or informative >= 2
+        if informative >= 2:
+            return True
+        real_date = f.get("birth_date") is not None or f.get("expiry_date") is not None
+        ok = self.code_validator
+        real_code = ok is None or bool(ok(f.get("issuing_country", ""))) or bool(ok(f.get("nationality", "")))
+        return res.structure >= 3 and (real_date or (ok is not None and real_code))
 
     def is_confident(self, res: MRZResult) -> bool:
         """Good enough to stop searching: every check digit passes and, when a code

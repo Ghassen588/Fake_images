@@ -536,3 +536,16 @@ b { font-weight: 600; }
   .kv-list > div { grid-template-columns: 1fr; gap: 2px; }
   .status-strip .pill-plain { display: none; }
 }
+
+/* Document checks (specimen, dates, number format, printed zone vs MRZ) */
+.chk.warn { color: var(--amber); background: rgba(255, 184, 0, .07); }
+.chk.skip { color: var(--text-dim); }
+.doc-checks { margin: 14px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.doc-checks > .k { font-size: 10px; letter-spacing: .14em; color: var(--text-dim); margin-bottom: 2px; }
+.doc-check { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 10px; align-items: baseline; }
+.doc-check .dc-detail { font-size: 11px; color: var(--text-dim); }
+.doc-check.bad .dc-detail { color: #ffb3bf; }
+.doc-check.warn .dc-detail { color: #ffe09a; }
+.viz-fields { align-items: center; }
+.viz-fields .k { font-size: 10px; letter-spacing: .14em; color: var(--text-dim); margin-right: 4px; }
+.specimen-note { color: var(--red); font-weight: 600; margin: 2px 0 8px; }
