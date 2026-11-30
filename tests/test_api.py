@@ -12,7 +12,7 @@ def _png(color=(30, 120, 200), size=(320, 200), fmt="PNG", **save_kw) -> bytes:
     return buf.getvalue()
 
 
-def _client(monkeypatch, demo: bool, models_dir=None) -> TestClient:
+def _client(monkeypatch, demo: bool, models_dir=None, role: str | None = "admin") -> TestClient:
     """Fresh app with fresh settings + registry for each mode.
 
     models_dir defaults to an empty folder so these tests behave the same
@@ -22,6 +22,8 @@ def _client(monkeypatch, demo: bool, models_dir=None) -> TestClient:
     import tempfile
 
     monkeypatch.setenv("FORGESCAN_DEMO", "1" if demo else "0")
+    monkeypatch.setenv("FORGESCAN_DATA_DIR", tempfile.mkdtemp(prefix="fs_data_"))
+    monkeypatch.delenv("FORGESCAN_DATA_KEY", raising=False)
     monkeypatch.setenv("FORGESCAN_MODELS_DIR", str(models_dir or tempfile.mkdtemp(prefix="fs_models_")))
     import app.core.config as config
     importlib.reload(config)
@@ -37,7 +39,21 @@ def _client(monkeypatch, demo: bool, models_dir=None) -> TestClient:
     importlib.reload(routes)
     import app.main as main
     importlib.reload(main)
-    return TestClient(main.app)
+    client = TestClient(main.app)
+    if role:
+        sign_in(client, "tester", role)
+    return client
+
+
+PASSWORD = "correct horse battery"
+
+
+def sign_in(client: TestClient, username: str, role: str) -> None:
+    from app.core import db
+    from app.services import accounts
+    db.init()
+    accounts.create_user(username, PASSWORD, role, "test")
+    assert client.post("/api/auth/login", json={"username": username, "password": PASSWORD}).status_code == 200
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
 """Orchestrates one scan: validation → forensics → model → report."""
 from __future__ import annotations
 
+import logging
 import secrets
 import time
 from datetime import datetime, timezone
@@ -9,9 +10,11 @@ from app.detectors.registry import get_registry
 from app.services import forensics
 from app.services.countries import resolve_country
 
+log = logging.getLogger("forgescan.analysis")
+
 
 def _scan_id(prefix: str) -> str:
-    return f"{prefix}-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(3).upper()}"
+    return f"{prefix}-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(6).upper()}"
 
 
 def _file_block(filename: str, loaded: forensics.LoadedImage) -> dict:
@@ -34,6 +37,27 @@ def _forensics_block(loaded: forensics.LoadedImage) -> dict:
     }
 
 
+def check_portrait(image, result, detector) -> dict:
+    """Run the photo-authenticity model on the passport's portrait, page turned upright."""
+    if result is None or not detector.loaded or detector.simulated:
+        return {"status": "unavailable"}
+    variant = (result.extra.get("preprocessing") or {}).get("variant")
+    if variant in ("rotate90", "rotate270"):
+        image = image.rotate(-90 if variant == "rotate90" else 90, expand=True)
+    try:
+        a = detector.predict(image)
+    except Exception:       # the MRZ result must survive a failing photo model
+        log.exception("Portrait check failed")
+        return {"status": "error"}
+    if a is None:
+        return {"status": "unavailable"}
+    prep = a.extra.get("preprocessing") or {}
+    if prep.get("face_detected") is False:
+        return {"status": "no_face"}
+    return {"status": "ok", "verdict": a.verdict.value, "confidence": round(float(a.confidence), 4),
+            "scores": {k: round(float(v), 4) for k, v in a.scores.items()}, "extra": a.extra}
+
+
 def analyze_passport(filename: str, data: bytes) -> dict:
     started = time.perf_counter()
     loaded = forensics.load_image(data)
@@ -54,6 +78,7 @@ def analyze_passport(filename: str, data: bytes) -> dict:
         "model": detector.info(),
         "country": country,
         "mrz": mrz,
+        "portrait": None if detector.simulated else check_portrait(loaded.image, result, get_registry().image),
         "forensics": _forensics_block(loaded),
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
     }

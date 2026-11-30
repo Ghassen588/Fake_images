@@ -23,6 +23,17 @@
     <div class="boot-skip">[ press any key to skip ]</div>
   </div>
 
+  <!-- ═══ Sign-in gate ═══ -->
+  <div id="gate" class="gate hidden">
+    <form id="login-form" class="gate-box">
+      <div class="gate-title">OPERATOR SIGN-IN</div>
+      <label>USERNAME <input id="login-user" name="username" autocomplete="username" required /></label>
+      <label>PASSWORD <input id="login-pass" name="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn btn-primary" type="submit">SIGN IN</button>
+      <p id="login-error" class="gate-error" role="alert"></p>
+    </form>
+  </div>
+
   <div class="shell">
     <!-- ═══ Top bar ═══ -->
     <header class="topbar">
@@ -37,6 +48,7 @@
         <div class="pill" id="pill-core"><span class="led"></span>CORE <b>LINKING…</b></div>
         <div class="pill" id="pill-passport"><span class="led"></span>PSP-MODEL <b>—</b></div>
         <div class="pill" id="pill-image"><span class="led"></span>IMG-MODEL <b>—</b></div>
+        <div class="pill pill-plain"><span class="dim">USER</span> <b id="user-name">—</b> <button class="btn btn-sm" id="btn-logout">SIGN OUT</button></div>
         <div class="pill pill-plain"><span class="dim">SESSION</span> <b id="session-id">————</b></div>
         <div class="pill pill-plain clock"><span class="dim">UTC</span> <b id="clock">00:00:00</b></div>
       </div>
@@ -45,6 +57,46 @@
     <div id="demo-banner" class="demo-banner hidden">
       ⚠ SIMULATION MODE — model outputs are randomly generated for UI preview. Do not use for real decisions.
     </div>
+
+    <!-- ═══ Views ═══ -->
+    <nav class="ops-tabs" aria-label="Views">
+      <button class="ops-tab hidden" data-view="scan">SCAN</button>
+      <button class="ops-tab hidden" data-view="cases">CASE QUEUE</button>
+      <button class="ops-tab hidden" data-view="audit">AUDIT &amp; EVALUATION</button>
+      <button class="ops-tab hidden" data-view="users">USERS</button>
+    </nav>
+
+    <section id="ops" class="panel ops hidden">
+      <p id="ops-error" class="gate-error" role="alert"></p>
+      <div id="view-cases" class="ops-cases hidden">
+        <div>
+          <div class="ops-bar">
+            <select id="case-filter" aria-label="Case status">
+              <option value="active">ACTIVE</option><option value="open">OPEN</option><option value="claimed">CLAIMED</option>
+              <option value="second_review">SECOND REVIEW</option><option value="closed">CLOSED</option><option value="all">ALL</option>
+            </select>
+            <button class="btn btn-sm" id="case-prev">◀</button><span id="case-page"></span><button class="btn btn-sm" id="case-next">▶</button>
+          </div>
+          <div class="ops-scroll"><table><thead><tr><th>CASE</th><th>DATE (UTC)</th><th>RISK</th><th>STATUS</th><th>ASSIGNEE</th><th>LABEL</th></tr></thead><tbody id="case-rows"></tbody></table></div>
+        </div>
+        <div id="case-detail"></div>
+      </div>
+      <div id="view-audit" class="hidden">
+        <h3>MEASURED ON REVIEWED CASES</h3>
+        <div id="eval-body" class="eval"></div>
+        <h3>AUDIT LOG <b id="audit-state"></b></h3>
+        <div class="ops-scroll"><table><thead><tr><th>#</th><th>DATE (UTC)</th><th>ACTOR</th><th>ACTION</th><th>TARGET</th><th>DETAIL</th><th>IP</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+      </div>
+      <div id="view-users" class="hidden">
+        <form id="user-form" class="ops-bar">
+          <input id="new-user" placeholder="username" autocomplete="off" required />
+          <input id="new-pass" type="password" placeholder="password (12+)" autocomplete="new-password" minlength="12" required />
+          <select id="new-role" aria-label="Role"><option>analyst</option><option>auditor</option><option>submitter</option><option>admin</option></select>
+          <button class="btn btn-sm" type="submit">CREATE USER</button>
+        </form>
+        <table><thead><tr><th>USER</th><th>ROLE</th><th></th></tr></thead><tbody id="user-rows"></tbody></table>
+      </div>
+    </section>
 
     <!-- ═══ Mode selector ═══ -->
     <nav class="modes" role="tablist" aria-label="Analysis mode">
@@ -200,6 +252,8 @@
     </footer>
   </div>
 
+  <script src="/static/js/auth.js" defer></script>
   <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/ops.js" defer></script>
 </body>
 </html>

@@ -12,10 +12,16 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _default_data_dir() -> Path:
+    """Outside the project on purpose: the source tree may be synced (OneDrive) or pushed (git)."""
+    base = os.getenv("LOCALAPPDATA") or os.getenv("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "Forgescan"
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "FORGESCAN"
-    version: str = "1.0.0"
+    version: str = "2.0.0"
 
     # Upload limits
     max_upload_mb: int = int(os.getenv("FORGESCAN_MAX_UPLOAD_MB", "15"))
@@ -42,6 +48,26 @@ class Settings:
 
     # Demo mode swaps both placeholders for simulated detectors (UI testing only)
     demo_mode: bool = _env_bool("FORGESCAN_DEMO", False)
+
+    # Accounts, cases, audit log and keys (never inside the project folder)
+    data_dir: Path = Path(os.getenv("FORGESCAN_DATA_DIR") or _default_data_dir())
+    session_hours: float = float(os.getenv("FORGESCAN_SESSION_HOURS", "8"))
+    session_idle_minutes: float = float(os.getenv("FORGESCAN_SESSION_IDLE_MINUTES", "30"))
+    cookie_secure: bool = _env_bool("FORGESCAN_COOKIE_SECURE", False)   # set to 1 behind HTTPS
+
+    # Case storage (encrypted) and how long it is kept
+    store_cases: bool = _env_bool("FORGESCAN_STORE_CASES", True)
+    image_retention_days: float = float(os.getenv("FORGESCAN_IMAGE_RETENTION_DAYS", "30"))
+    case_retention_days: float = float(os.getenv("FORGESCAN_CASE_RETENTION_DAYS", "365"))
+
+    face_retention_days: float = float(os.getenv("FORGESCAN_FACE_RETENTION_DAYS", "90"))   # face embeddings (biometric)
+
+    # Review deadlines, in hours after the scan
+    review_hours: float = float(os.getenv("FORGESCAN_REVIEW_HOURS", "24"))
+    urgent_review_hours: float = float(os.getenv("FORGESCAN_URGENT_REVIEW_HOURS", "4"))   # recommendation = reject
+
+    # Risk rules (points and thresholds); empty = app/core/risk_rules.json
+    risk_rules: str = os.getenv("FORGESCAN_RISK_RULES", "")
 
     static_dir: Path = BASE_DIR / "static"
     models_dir: Path = Path(os.getenv("FORGESCAN_MODELS_DIR", str(BASE_DIR / "models")))

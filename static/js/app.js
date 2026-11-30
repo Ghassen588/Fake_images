@@ -232,7 +232,7 @@
 
   // 8. File intake ──────────────────────────────────────────────
   function acceptFile(file) {
-    if (state.busy || !file) return;
+    if (state.busy || !file || !window.FS.user || document.body.dataset.view !== "scan") return;
     if (!ACCEPTED.includes(file.type) && !/\.(jpe?g|png|webp|bmp|tiff?)$/i.test(file.name)) {
       return reject(`Rejected "${file.name}": unsupported type (${file.type || "unknown"}).`);
     }
@@ -342,7 +342,7 @@
 
   // 10. Scan ────────────────────────────────────────────────────
   async function runScan() {
-    if (state.busy || !state.file) return;
+    if (state.busy || !state.file || window.FS.user?.role === "auditor") return;
     state.busy = true;
     const mode = state.mode;
     const file = state.file;
@@ -358,6 +358,7 @@
     form.append("file", file);
     const request = fetch(API[mode], { method: "POST", body: form }).then(async (res) => {
       const body = await res.json().catch(() => ({}));
+      if (res.status === 401) location.reload();
       if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
       return body;
     });
@@ -373,10 +374,14 @@
 
     try {
       const [report] = await Promise.all([request, narrate]);
-      log(`Scan ${report.scan_id} complete in ${report.elapsed_ms} ms`, "ok");
-      summarise(report);
-      renderReport(report);
-      addHistory(report, file);
+      log(`Scan ${report.scan_id} complete${report.elapsed_ms ? ` in ${report.elapsed_ms} ms` : ""}`, "ok");
+      if (report.received) {
+        log("Submitted. The result is reserved for analysts.", "ok");
+      } else {
+        summarise(report);
+        renderReport(report);
+        addHistory(report, file);
+      }
     } catch (err) {
       log(`Scan failed: ${err.message}`, "err");
       reject("Analysis aborted.");
@@ -673,6 +678,33 @@
     if (prep.face_box) place(prep.face_box, "ov-face", "FACE");
   }
 
+  const LINK_LABEL = { same_file: "Same file as", near_image: "Near-identical image:", same_number: "Same passport number as", same_face: "Similar face:" };
+  window.FS.linkLabel = LINK_LABEL;
+  const ADVICE = { approve: ["ok", "APPROVE"], review: ["warn", "REVIEW"], reject: ["bad", "REJECT"] };
+
+  function riskBlock(r) {
+    const k = r.risk;
+    if (!k) return "";
+    const [cls, text] = ADVICE[k.recommendation];
+    const p = r.portrait;
+    return `
+      <div class="risk ${cls}">
+        <div class="risk-head"><span class="risk-score">${esc(k.score)}</span><span>RISK / 100<br /><b>RECOMMENDATION: ${text}</b></span></div>
+        ${k.reasons.map((x) => `<div class="risk-row"><b>+${esc(x.points)}</b><span>${esc(x.label)}${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</span></div>`).join("")}
+        ${k.missing_evidence.map((x) => `<div class="risk-row"><b>?</b><span>${esc(x)}</span></div>`).join("")}
+        ${p?.status === "ok" ? `<div class="risk-row"><b>·</b><span>Portrait check: ${esc((VERDICT_STYLE[p.verdict] || { title: p.verdict }).title)} (${pct(p.confidence)})</span></div>` : ""}
+        ${(r.links || []).map((x) => `<div class="risk-row"><b>⇄</b><span>${LINK_LABEL[x.kind] || esc(x.kind)} ${esc(x.case)}${x.other_person ? " <b>other identity</b>" : ""}</span></div>`).join("")}
+        <div class="risk-note">Starting rules, not validated yet (${esc(k.rules)}). An analyst decides.</div>
+      </div>`;
+  }
+
+  // Verdict card + risk block; also used by the case queue (ops.js)
+  function renderCard(r) {
+    const card = r.mode === "passport" ? passportCard(r) : imageCard(r);
+    return { cls: card.cls, html: card.html + riskBlock(r) };
+  }
+  window.FS.renderCard = renderCard;
+
   function renderReport(r) {
     state.current = r;
     el.intelIdle.classList.add("hidden");
@@ -687,7 +719,7 @@
     el.rModelTag.textContent = `${r.model.name} · ${ms === "ok" ? "LIVE" : ms === "sim" ? "SIM" : "OFFLINE"}`;
 
     // Verdict
-    const card = r.mode === "passport" ? passportCard(r) : imageCard(r);
+    const card = renderCard(r);
     el.verdict.className = `verdict ${card.cls}`;
     el.verdict.innerHTML = card.html;
     requestAnimationFrame(() => requestAnimationFrame(() =>
@@ -806,7 +838,7 @@
   // 13. Keyboard ────────────────────────────────────────────────
   function bindKeys() {
     addEventListener("keydown", (e) => {
-      if (e.target.matches("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!window.FS.user || document.body.dataset.view !== "scan" || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (!el.boot.isConnected || el.boot.classList.contains("done")) {
         if (e.key === "1") setMode("passport");
         else if (e.key === "2") setMode("image");
@@ -839,7 +871,7 @@
     setMode("passport");
     log(`Session ${state.sessionId} opened.`, "sys");
     boot();
-    checkHealth();
+    window.FS.ready.then(checkHealth);
   }
 
   init();

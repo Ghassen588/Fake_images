@@ -4,6 +4,7 @@ python-multipart>=0.0.9
 Pillow>=10.3
 pycountry>=23.12
 numpy>=1.26
+cryptography>=42     # encrypted case storage
 
 # Photo-authenticity models (Kaggle ConvNeXt-S + EfficientNet-B2 ensemble)
 # CPU-only torch is enough and much smaller — see README "Install".
