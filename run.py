@@ -1,6 +1,6 @@
 """Launch FORGESCAN.
 
-    python run.py                 # real mode (models offline until you plug them in)
+    python run.py                 # real mode
     python run.py --demo          # simulated model outputs, to preview the full UI
     python run.py --port 9000 --reload
 """

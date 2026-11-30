@@ -62,7 +62,7 @@
     <nav class="ops-tabs" aria-label="Views">
       <button class="ops-tab hidden" data-view="scan">SCAN</button>
       <button class="ops-tab hidden" data-view="cases">CASE QUEUE</button>
-      <button class="ops-tab hidden" data-view="audit">AUDIT LOG</button>
+      <button class="ops-tab hidden" data-view="audit">AUDIT &amp; EVALUATION</button>
       <button class="ops-tab hidden" data-view="users">USERS</button>
     </nav>
 
@@ -82,7 +82,9 @@
         <div id="case-detail"></div>
       </div>
       <div id="view-audit" class="hidden">
-        <p>LOG <b id="audit-state"></b></p>
+        <h3>MEASURED ON REVIEWED CASES</h3>
+        <div id="eval-body" class="eval"></div>
+        <h3>AUDIT LOG <b id="audit-state"></b></h3>
         <div class="ops-scroll"><table><thead><tr><th>#</th><th>DATE (UTC)</th><th>ACTOR</th><th>ACTION</th><th>TARGET</th><th>DETAIL</th><th>IP</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
       </div>
       <div id="view-users" class="hidden">

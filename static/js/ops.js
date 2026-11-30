@@ -95,7 +95,18 @@
   }
 
   // ── audit ───────────────────────────────────────────────────
+  const share = (v) => (v.rate === null ? "—" : `${v.hits}/${v.n} = ${Math.round(v.rate * 100)}% (${Math.round(v.low * 100)}–${Math.round(v.high * 100)}%)`);
+  async function loadEvaluation() {
+    const e = await api("/api/evaluation");
+    const rows = [["Fraud not approved", "fraud_not_approved"], ["Fraud rejected", "fraud_rejected"], ["Genuine not approved", "genuine_not_approved"], ["Genuine rejected", "genuine_rejected"]];
+    $("eval-body").innerHTML = `<table><thead><tr><th>SHARE (95% INTERVAL)</th><th>PASSPORT</th><th>IMAGE</th></tr></thead><tbody>
+      ${rows.map(([name, key]) => `<tr><td>${name}</td><td>${share(e.passport[key])}</td><td>${share(e.image[key])}</td></tr>`).join("")}</tbody></table>
+      ${["passport", "image"].flatMap((m) => e[m].warnings.map((w) => `<p class="adv-review">${m.toUpperCase()}: ${esc(w)}</p>`)).join("")}
+      <p class="dim">${esc(e.note)}</p>`;
+  }
+
   async function loadAudit() {
+    await loadEvaluation();
     const data = await api("/api/audit?limit=200");
     const i = data.integrity;
     $("audit-state").textContent = i.intact ? `INTACT · ${i.entries} entries verified` : `BROKEN at entry ${i.broken_at}`;

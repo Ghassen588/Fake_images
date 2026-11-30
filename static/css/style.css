@@ -587,3 +587,5 @@ b { font-weight: 600; }
 .case-notes { font-size: 11px; display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
 .adv-approve { color: var(--green); } .adv-review { color: var(--amber); } .adv-reject, .late { color: var(--red); }
 .case-link { margin-top: 8px; font-size: 11px; }
+.ops h3 { margin: 16px 0 8px; font-size: 11px; letter-spacing: .14em; color: var(--accent); }
+.eval p { font-size: 11px; margin: 8px 0 0; }

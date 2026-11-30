@@ -82,3 +82,8 @@ def test_portrait_is_checked_on_the_passport(monkeypatch):
     out = analysis.check_portrait(Image.new("RGB", (300, 200)), result, Model())
     assert out["status"] == "ok" and out["verdict"] == "MANIPULATED" and seen == [(200, 300)]
     assert analysis.check_portrait(Image.new("RGB", (3, 2)), None, Model())["status"] == "unavailable"
+
+
+def test_one_field_missing_from_the_printed_page_always_reaches_a_human():
+    # e.g. only the birth date changed in the MRZ: found by a small evaluation run, it used to be approved
+    assert risk.assess(_passport(checks={"viz_mrz": "warn"}))["recommendation"] == "review"

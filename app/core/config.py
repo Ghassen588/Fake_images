@@ -21,7 +21,7 @@ def _default_data_dir() -> Path:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "FORGESCAN"
-    version: str = "1.0.0"
+    version: str = "2.0.0"
 
     # Upload limits
     max_upload_mb: int = int(os.getenv("FORGESCAN_MAX_UPLOAD_MB", "15"))

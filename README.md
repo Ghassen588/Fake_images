@@ -190,6 +190,37 @@ The status pills turn green (**LOADED**) and results appear automatically. If a 
 
 ---
 
+## First sign-in
+
+```bash
+python manage.py create-user YOUR_NAME --role admin     # asks for a password (12+ characters)
+python run.py
+```
+
+Accounts, cases, the audit log and the encryption key live in `%LOCALAPPDATA%\Forgescan` (Linux: `~/.local/share/Forgescan`),
+outside the project on purpose. **Back up `master.key`: without it stored cases cannot be read.** In production set
+`FORGESCAN_DATA_KEY` (base64, 32 bytes) from a secret store instead. The server refuses to listen beyond this computer
+unless `FORGESCAN_COOKIE_SECURE=1` is set, which requires an HTTPS proxy in front.
+
+| Role | Can do |
+|---|---|
+| `admin` | everything, including users and deleting cases |
+| `analyst` | scan, review and decide cases |
+| `auditor` | read cases, audit log and evaluation |
+| `submitter` | upload only; gets a receipt, never the result |
+
+## Operations
+
+- **Audit log:** every sign-in, scan, case view and decision, chained with a keyed MAC (`python manage.py verify-audit`).
+- **Cases:** reports and images are encrypted (AES-256-GCM). Images are kept 30 days, face embeddings 90, cases 365.
+- **Risk:** points and thresholds in `app/core/risk_rules.json`. They are starting values, not validated. Missing evidence is never approved.
+- **Review:** claim, decide, label. A rejection needs a second analyst.
+- **Duplicates:** same file, near-identical image, passport number and face. Face search is off until you run
+  `python scripts/download_face_models.py`; embeddings are biometric data, so check your legal basis first.
+- **Evaluation:** `python scripts/evaluate.py manifest.csv` on an independent labelled set; the console shows the same figures for reviewed cases.
+
+Not included: multi-factor sign-in, liveness, NFC, ID cards (TD1), background jobs, key rotation. Not a substitute for a legal review.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -203,6 +234,14 @@ The status pills turn green (**LOADED**) and results appear automatically. If a 
 | `FORGESCAN_DEMO` | `0` | `1` = simulated outputs for both placeholders |
 | `FORGESCAN_MAX_UPLOAD_MB` | `15` | upload limit |
 | `FORGESCAN_ELA_QUALITY` | `90` | JPEG quality used for ELA |
+| `FORGESCAN_DATA_DIR` | see First sign-in | accounts, cases, key |
+| `FORGESCAN_DATA_KEY` | — | base64 32-byte key, instead of `master.key` |
+| `FORGESCAN_COOKIE_SECURE` | `0` | `1` behind HTTPS |
+| `FORGESCAN_SESSION_HOURS` / `_SESSION_IDLE_MINUTES` | `8` / `30` | session limits |
+| `FORGESCAN_STORE_CASES` | `1` | `0` = keep nothing |
+| `FORGESCAN_IMAGE_RETENTION_DAYS` / `_FACE_RETENTION_DAYS` / `_CASE_RETENTION_DAYS` | `30` / `90` / `365` | retention |
+| `FORGESCAN_REVIEW_HOURS` / `_URGENT_REVIEW_HOURS` | `24` / `4` | review deadlines |
+| `FORGESCAN_RISK_RULES` | — | another rules file |
 | `FORGESCAN_CORS` | — | comma-separated origins, if the UI is hosted elsewhere |
 
 ## API

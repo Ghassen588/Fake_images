@@ -6,7 +6,7 @@
     "mrz_check_digits": 45,
     "date_logic": 60,
     "printed_zone_fail": 70,
-    "printed_zone_warn": 20,
+    "printed_zone_warn": 30,
     "number_format_fail": 40,
     "number_format_warn": 15,
     "expired": 25,

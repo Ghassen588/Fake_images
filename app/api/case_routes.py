@@ -7,12 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.deps import client_ip, require
-from app.services import cases, review
+from app.services import cases, evaluation, review
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 can_read = require("admin", "analyst", "auditor")
 can_review = require("admin", "analyst")
 is_admin = require("admin")
+evaluation_router = APIRouter(prefix="/api", tags=["evaluation"])
 
 
 class Note(BaseModel):
@@ -85,3 +86,8 @@ def decide(case_id: str, body: Decision, request: Request, user: dict = Depends(
 @router.post("/{case_id}/second", status_code=204)
 def second(case_id: str, body: Second, request: Request, user: dict = Depends(can_review)) -> None:
     _call(review.second_opinion, case_id, body.confirm, body.reason, user["username"], client_ip(request))
+
+
+@evaluation_router.get("/evaluation")
+def evaluate(user: dict = Depends(require("admin", "auditor"))) -> dict:
+    return evaluation.from_cases()
