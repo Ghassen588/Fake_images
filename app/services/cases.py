@@ -53,33 +53,42 @@ def store(report: dict, data: bytes, actor: str, ip: str = "") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     blob = vault.seal_json(strip_report(report), f"{case_id}/report")
     image = vault.seal(data, f"{case_id}/image")
+    s = config.settings
+    advice = report["risk"]["recommendation"]
+    due = now + 3600 * (s.urgent_review_hours if advice == "reject" else s.review_hours)
     with path.open("xb") as fh:
         fh.write(image)
     try:
         with db.connect(write=True) as conn:
-            conn.execute("INSERT INTO cases (id, created_at, created_by, mode, report, image, score, recommendation) "
-                         "VALUES (?,?,?,?,?,1,?,?)",
-                         (case_id, now, actor, report["mode"], blob, report["risk"]["score"], report["risk"]["recommendation"]))
+            conn.execute("INSERT INTO cases (id, created_at, created_by, mode, report, image, score, recommendation, due_at) "
+                         "VALUES (?,?,?,?,?,1,?,?,?)",
+                         (case_id, now, actor, report["mode"], blob, report["risk"]["score"], advice, due))
             audit.append(conn, actor, "scan", case_id, ip, mode=report["mode"], stored=True)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
 
 
-_LIST = "id, created_at, created_by, mode, image, score, recommendation"
+_LIST = ("id, created_at, created_by, mode, image, score, recommendation, status, due_at, assignee, decision, label, "
+         "decided_by, second_by, closed_at")
+FILTERS = {"active": "status <> 'closed'", "open": "status = 'open'", "claimed": "status = 'claimed'",
+           "second_review": "status = 'second_review'", "closed": "status = 'closed'", "all": "1"}
 
 
 def _summary(row) -> dict:
     d = {k: row[k] for k in row.keys() if k != "report"}
-    d["created_at"] = _iso(row["created_at"])
+    d["overdue"] = row["status"] != "closed" and row["due_at"] is not None and row["due_at"] < time.time()
+    for key in ("created_at", "due_at", "closed_at"):
+        d[key] = _iso(row[key])
     d["image"] = bool(row["image"])
     return d
 
 
-def search(limit: int = 50, offset: int = 0) -> dict:
+def search(status: str = "active", limit: int = 50, offset: int = 0) -> dict:
+    where = FILTERS[status]
     with db.connect() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0]
-        rows = conn.execute(f"SELECT {_LIST} FROM cases ORDER BY created_at DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+        total = conn.execute(f"SELECT COUNT(*) FROM cases WHERE {where}").fetchone()[0]
+        rows = conn.execute(f"SELECT {_LIST} FROM cases WHERE {where} ORDER BY status = 'closed', score DESC, created_at DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
     return {"total": total, "cases": [_summary(r) for r in rows]}
 
 

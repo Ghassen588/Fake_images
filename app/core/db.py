@@ -37,6 +37,21 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE cases ADD COLUMN score REAL",
         "ALTER TABLE cases ADD COLUMN recommendation TEXT",
     ],
+    [   # 4: review queue
+        "ALTER TABLE cases ADD COLUMN status TEXT NOT NULL DEFAULT 'open'",
+        "ALTER TABLE cases ADD COLUMN due_at REAL",
+        "ALTER TABLE cases ADD COLUMN assignee TEXT",
+        "ALTER TABLE cases ADD COLUMN decision TEXT",
+        "ALTER TABLE cases ADD COLUMN label TEXT",
+        "ALTER TABLE cases ADD COLUMN decided_by TEXT",
+        "ALTER TABLE cases ADD COLUMN second_by TEXT",
+        "ALTER TABLE cases ADD COLUMN closed_at REAL",
+        "CREATE INDEX cases_queue ON cases(status, score)",
+        """CREATE TABLE notes (
+            id INTEGER PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+            at REAL NOT NULL, author TEXT NOT NULL, body BLOB NOT NULL)""",
+        "CREATE INDEX notes_case ON notes(case_id)",
+    ],
 ]
 
 

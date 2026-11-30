@@ -58,6 +58,44 @@
       ⚠ SIMULATION MODE — model outputs are randomly generated for UI preview. Do not use for real decisions.
     </div>
 
+    <!-- ═══ Views ═══ -->
+    <nav class="ops-tabs" aria-label="Views">
+      <button class="ops-tab hidden" data-view="scan">SCAN</button>
+      <button class="ops-tab hidden" data-view="cases">CASE QUEUE</button>
+      <button class="ops-tab hidden" data-view="audit">AUDIT LOG</button>
+      <button class="ops-tab hidden" data-view="users">USERS</button>
+    </nav>
+
+    <section id="ops" class="panel ops hidden">
+      <p id="ops-error" class="gate-error" role="alert"></p>
+      <div id="view-cases" class="ops-cases hidden">
+        <div>
+          <div class="ops-bar">
+            <select id="case-filter" aria-label="Case status">
+              <option value="active">ACTIVE</option><option value="open">OPEN</option><option value="claimed">CLAIMED</option>
+              <option value="second_review">SECOND REVIEW</option><option value="closed">CLOSED</option><option value="all">ALL</option>
+            </select>
+            <button class="btn btn-sm" id="case-prev">◀</button><span id="case-page"></span><button class="btn btn-sm" id="case-next">▶</button>
+          </div>
+          <div class="ops-scroll"><table><thead><tr><th>CASE</th><th>DATE (UTC)</th><th>RISK</th><th>STATUS</th><th>ASSIGNEE</th><th>LABEL</th></tr></thead><tbody id="case-rows"></tbody></table></div>
+        </div>
+        <div id="case-detail"></div>
+      </div>
+      <div id="view-audit" class="hidden">
+        <p>LOG <b id="audit-state"></b></p>
+        <div class="ops-scroll"><table><thead><tr><th>#</th><th>DATE (UTC)</th><th>ACTOR</th><th>ACTION</th><th>TARGET</th><th>DETAIL</th><th>IP</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+      </div>
+      <div id="view-users" class="hidden">
+        <form id="user-form" class="ops-bar">
+          <input id="new-user" placeholder="username" autocomplete="off" required />
+          <input id="new-pass" type="password" placeholder="password (12+)" autocomplete="new-password" minlength="12" required />
+          <select id="new-role" aria-label="Role"><option>analyst</option><option>auditor</option><option>submitter</option><option>admin</option></select>
+          <button class="btn btn-sm" type="submit">CREATE USER</button>
+        </form>
+        <table><thead><tr><th>USER</th><th>ROLE</th><th></th></tr></thead><tbody id="user-rows"></tbody></table>
+      </div>
+    </section>
+
     <!-- ═══ Mode selector ═══ -->
     <nav class="modes" role="tablist" aria-label="Analysis mode">
       <button class="mode active" role="tab" aria-selected="true" data-mode="passport">
@@ -214,5 +252,6 @@
 
   <script src="/static/js/auth.js" defer></script>
   <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/ops.js" defer></script>
 </body>
 </html>

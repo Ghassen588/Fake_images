@@ -232,7 +232,7 @@
 
   // 8. File intake ──────────────────────────────────────────────
   function acceptFile(file) {
-    if (state.busy || !file || !window.FS.user) return;
+    if (state.busy || !file || !window.FS.user || document.body.dataset.view !== "scan") return;
     if (!ACCEPTED.includes(file.type) && !/\.(jpe?g|png|webp|bmp|tiff?)$/i.test(file.name)) {
       return reject(`Rejected "${file.name}": unsupported type (${file.type || "unknown"}).`);
     }
@@ -695,6 +695,13 @@
       </div>`;
   }
 
+  // Verdict card + risk block; also used by the case queue (ops.js)
+  function renderCard(r) {
+    const card = r.mode === "passport" ? passportCard(r) : imageCard(r);
+    return { cls: card.cls, html: card.html + riskBlock(r) };
+  }
+  window.FS.renderCard = renderCard;
+
   function renderReport(r) {
     state.current = r;
     el.intelIdle.classList.add("hidden");
@@ -709,9 +716,9 @@
     el.rModelTag.textContent = `${r.model.name} · ${ms === "ok" ? "LIVE" : ms === "sim" ? "SIM" : "OFFLINE"}`;
 
     // Verdict
-    const card = r.mode === "passport" ? passportCard(r) : imageCard(r);
+    const card = renderCard(r);
     el.verdict.className = `verdict ${card.cls}`;
-    el.verdict.innerHTML = card.html + riskBlock(r);
+    el.verdict.innerHTML = card.html;
     requestAnimationFrame(() => requestAnimationFrame(() =>
       $$(".meter-fill", el.verdict).forEach((f) => (f.style.width = `${f.dataset.w}%`))));
 
@@ -828,7 +835,7 @@
   // 13. Keyboard ────────────────────────────────────────────────
   function bindKeys() {
     addEventListener("keydown", (e) => {
-      if (!window.FS.user || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!window.FS.user || document.body.dataset.view !== "scan" || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (!el.boot.isConnected || el.boot.classList.contains("done")) {
         if (e.key === "1") setMode("passport");
         else if (e.key === "2") setMode("image");
