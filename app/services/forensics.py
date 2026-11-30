@@ -59,7 +59,7 @@ def load_image(data: bytes) -> LoadedImage:
         probe.verify()  # integrity check
         image = Image.open(io.BytesIO(data))
         image.load()
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
         raise InvalidImageError("File is not a readable image.") from exc
 
     fmt = (image.format or "").upper()

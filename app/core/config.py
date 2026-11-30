@@ -12,6 +12,12 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _default_data_dir() -> Path:
+    """Outside the project on purpose: the source tree may be synced (OneDrive) or pushed (git)."""
+    base = os.getenv("LOCALAPPDATA") or os.getenv("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "Forgescan"
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "FORGESCAN"
@@ -42,6 +48,12 @@ class Settings:
 
     # Demo mode swaps both placeholders for simulated detectors (UI testing only)
     demo_mode: bool = _env_bool("FORGESCAN_DEMO", False)
+
+    # Accounts, cases, audit log and keys (never inside the project folder)
+    data_dir: Path = Path(os.getenv("FORGESCAN_DATA_DIR") or _default_data_dir())
+    session_hours: float = float(os.getenv("FORGESCAN_SESSION_HOURS", "8"))
+    session_idle_minutes: float = float(os.getenv("FORGESCAN_SESSION_IDLE_MINUTES", "30"))
+    cookie_secure: bool = _env_bool("FORGESCAN_COOKIE_SECURE", False)   # set to 1 behind HTTPS
 
     static_dir: Path = BASE_DIR / "static"
     models_dir: Path = Path(os.getenv("FORGESCAN_MODELS_DIR", str(BASE_DIR / "models")))

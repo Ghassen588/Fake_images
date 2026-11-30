@@ -18,6 +18,10 @@ def main() -> None:
     parser.add_argument("--reload", action="store_true", help="auto-reload on code changes")
     args = parser.parse_args()
 
+    local = args.host in ("127.0.0.1", "localhost", "::1")
+    if not local and os.getenv("FORGESCAN_COOKIE_SECURE", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        parser.error("refusing to listen on the network without HTTPS: put a TLS proxy in front and set FORGESCAN_COOKIE_SECURE=1")
+
     if args.demo:
         os.environ["FORGESCAN_DEMO"] = "1"
 

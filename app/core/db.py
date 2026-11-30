@@ -1,0 +1,71 @@
+"""SQLite storage: one connection per unit of work, explicit transactions, migrations."""
+from __future__ import annotations
+
+import hmac
+import sqlite3
+from contextlib import contextmanager
+from typing import Iterator
+
+from app.core import config, keys
+
+# One list of statements per schema version. Append only: never edit a released version.
+MIGRATIONS: list[list[str]] = [
+    [   # 1: accounts and audit
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        """CREATE TABLE users (
+            id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','analyst','auditor','submitter')),
+            active INTEGER NOT NULL DEFAULT 1, created_at REAL NOT NULL)""",
+        """CREATE TABLE sessions (
+            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at REAL NOT NULL, last_seen REAL NOT NULL)""",
+        "CREATE TABLE login_failures (at REAL NOT NULL, account TEXT NOT NULL, ip TEXT NOT NULL)",
+        "CREATE INDEX login_failures_at ON login_failures(at)",
+        """CREATE TABLE audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+            target TEXT NOT NULL, ip TEXT NOT NULL, detail TEXT NOT NULL, mac TEXT NOT NULL)""",
+        "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END",
+        "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END",
+    ],
+]
+
+
+@contextmanager
+def connect(write: bool = False) -> Iterator[sqlite3.Connection]:
+    """`write=True` runs the block in one transaction: all of it commits, or none."""
+    folder = config.settings.data_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(folder / "forgescan.db", timeout=15, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA secure_delete = ON")
+        if write:
+            conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        if write:
+            conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def init() -> None:
+    """Apply pending migrations and refuse to start with a key that is not this database's."""
+    check = keys.blind_index("key-check", "forgescan")
+    with connect(write=True) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise RuntimeError("The database was created by a newer FORGESCAN version.")
+        for number in range(version, len(MIGRATIONS)):
+            for statement in MIGRATIONS[number]:
+                conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {len(MIGRATIONS)}")
+        row = conn.execute("SELECT value FROM meta WHERE key = 'key_check'").fetchone()
+        if row is None:
+            conn.execute("INSERT INTO meta VALUES ('key_check', ?)", (check,))
+        elif not hmac.compare_digest(row["value"], check):
+            raise RuntimeError("The data key does not match this database: restore the original key.")

@@ -23,6 +23,17 @@
     <div class="boot-skip">[ press any key to skip ]</div>
   </div>
 
+  <!-- ═══ Sign-in gate ═══ -->
+  <div id="gate" class="gate hidden">
+    <form id="login-form" class="gate-box">
+      <div class="gate-title">OPERATOR SIGN-IN</div>
+      <label>USERNAME <input id="login-user" name="username" autocomplete="username" required /></label>
+      <label>PASSWORD <input id="login-pass" name="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn btn-primary" type="submit">SIGN IN</button>
+      <p id="login-error" class="gate-error" role="alert"></p>
+    </form>
+  </div>
+
   <div class="shell">
     <!-- ═══ Top bar ═══ -->
     <header class="topbar">
@@ -37,6 +48,7 @@
         <div class="pill" id="pill-core"><span class="led"></span>CORE <b>LINKING…</b></div>
         <div class="pill" id="pill-passport"><span class="led"></span>PSP-MODEL <b>—</b></div>
         <div class="pill" id="pill-image"><span class="led"></span>IMG-MODEL <b>—</b></div>
+        <div class="pill pill-plain"><span class="dim">USER</span> <b id="user-name">—</b> <button class="btn btn-sm" id="btn-logout">SIGN OUT</button></div>
         <div class="pill pill-plain"><span class="dim">SESSION</span> <b id="session-id">————</b></div>
         <div class="pill pill-plain clock"><span class="dim">UTC</span> <b id="clock">00:00:00</b></div>
       </div>
@@ -200,6 +212,7 @@
     </footer>
   </div>
 
+  <script src="/static/js/auth.js" defer></script>
   <script src="/static/js/app.js" defer></script>
 </body>
 </html>

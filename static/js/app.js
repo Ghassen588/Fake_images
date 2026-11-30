@@ -232,7 +232,7 @@
 
   // 8. File intake ──────────────────────────────────────────────
   function acceptFile(file) {
-    if (state.busy || !file) return;
+    if (state.busy || !file || !window.FS.user) return;
     if (!ACCEPTED.includes(file.type) && !/\.(jpe?g|png|webp|bmp|tiff?)$/i.test(file.name)) {
       return reject(`Rejected "${file.name}": unsupported type (${file.type || "unknown"}).`);
     }
@@ -342,7 +342,7 @@
 
   // 10. Scan ────────────────────────────────────────────────────
   async function runScan() {
-    if (state.busy || !state.file) return;
+    if (state.busy || !state.file || window.FS.user?.role === "auditor") return;
     state.busy = true;
     const mode = state.mode;
     const file = state.file;
@@ -358,6 +358,7 @@
     form.append("file", file);
     const request = fetch(API[mode], { method: "POST", body: form }).then(async (res) => {
       const body = await res.json().catch(() => ({}));
+      if (res.status === 401) location.reload();
       if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
       return body;
     });
@@ -374,9 +375,13 @@
     try {
       const [report] = await Promise.all([request, narrate]);
       log(`Scan ${report.scan_id} complete in ${report.elapsed_ms} ms`, "ok");
-      summarise(report);
-      renderReport(report);
-      addHistory(report, file);
+      if (report.received) {
+        log("Submitted. The result is reserved for analysts.", "ok");
+      } else {
+        summarise(report);
+        renderReport(report);
+        addHistory(report, file);
+      }
     } catch (err) {
       log(`Scan failed: ${err.message}`, "err");
       reject("Analysis aborted.");
@@ -806,7 +811,7 @@
   // 13. Keyboard ────────────────────────────────────────────────
   function bindKeys() {
     addEventListener("keydown", (e) => {
-      if (e.target.matches("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!window.FS.user || e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (!el.boot.isConnected || el.boot.classList.contains("done")) {
         if (e.key === "1") setMode("passport");
         else if (e.key === "2") setMode("image");
@@ -839,7 +844,7 @@
     setMode("passport");
     log(`Session ${state.sessionId} opened.`, "sys");
     boot();
-    checkHealth();
+    window.FS.ready.then(checkHealth);
   }
 
   init();
