@@ -30,6 +30,7 @@ LABELS = {
     "issuer_differs": "Issuer differs from nationality",
     "portrait_ai": "Portrait looks AI-generated",
     "portrait_edited": "Portrait looks edited",
+    "ghost_mismatch": "The two portraits on the page show different people",
     "image_ai": "Image looks AI-generated",
     "image_edited": "Image looks edited",
     "editing_software": "Editing software in the file metadata",
@@ -90,6 +91,12 @@ def _passport(report: dict, hit, gap) -> None:
         gap({"no_face": "No portrait was found on the page"}.get(portrait["status"], "The portrait check did not run"))
     elif portrait["verdict"] != "AUTHENTIC":
         hit("portrait_ai" if portrait["verdict"] == "AI_GENERATED" else "portrait_edited", portrait["confidence"])
+
+    two = report.get("ghost") or {}
+    if two.get("status") == "mismatch":
+        hit("ghost_mismatch", detail=f"similarity {two['similarity']:.2f}")
+    elif two.get("status") in ("unclear", "error"):
+        gap("The two portraits on the page could not be compared")
 
 
 def _image(report: dict, hit, gap) -> None:

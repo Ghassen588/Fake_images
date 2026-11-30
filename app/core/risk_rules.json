@@ -14,6 +14,7 @@
     "issuer_differs": 5,
     "portrait_ai": 30,
     "portrait_edited": 30,
+    "ghost_mismatch": 60,
     "image_ai": 80,
     "image_edited": 80,
     "editing_software": 25,

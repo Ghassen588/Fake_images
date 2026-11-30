@@ -680,6 +680,7 @@
 
   const LINK_LABEL = { same_file: "Same file as", near_image: "Near-identical image:", same_number: "Same passport number as", same_face: "Similar face:" };
   window.FS.linkLabel = LINK_LABEL;
+  const GHOST = { match: "same person", mismatch: "different person", unclear: "could not be compared", none: "none found on this page" };
   const ADVICE = { approve: ["ok", "APPROVE"], review: ["warn", "REVIEW"], reject: ["bad", "REJECT"] };
 
   function riskBlock(r) {
@@ -694,6 +695,7 @@
         ${k.missing_evidence.map((x) => `<div class="risk-row"><b>?</b><span>${esc(x)}</span></div>`).join("")}
         ${p?.status === "ok" ? `<div class="risk-row"><b>·</b><span>Portrait check: ${esc((VERDICT_STYLE[p.verdict] || { title: p.verdict }).title)} (${pct(p.confidence)})</span></div>` : ""}
         ${(r.links || []).map((x) => `<div class="risk-row"><b>⇄</b><span>${LINK_LABEL[x.kind] || esc(x.kind)} ${esc(x.case)}${x.other_person ? " <b>other identity</b>" : ""}</span></div>`).join("")}
+        ${GHOST[r.ghost?.status] ? `<div class="risk-row"><b>·</b><span>Second portrait: ${GHOST[r.ghost.status]}${r.ghost.similarity != null ? ` (similarity ${esc(r.ghost.similarity.toFixed(2))})` : ""}</span></div>` : ""}
         <div class="risk-note">Starting rules, not validated yet (${esc(k.rules)}). An analyst decides.</div>
       </div>`;
   }

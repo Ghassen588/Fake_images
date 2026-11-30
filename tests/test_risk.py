@@ -87,3 +87,23 @@ def test_portrait_is_checked_on_the_passport(monkeypatch):
 def test_one_field_missing_from_the_printed_page_always_reaches_a_human():
     # e.g. only the birth date changed in the MRZ: found by a small evaluation run, it used to be approved
     assert risk.assess(_passport(checks={"viz_mrz": "warn"}))["recommendation"] == "review"
+
+
+@pytest.mark.parametrize("cosine, width, status", [(0.6, 80, "match"), (0.28, 80, "unclear"), (0.04, 80, "mismatch"), (0.04, 30, "none")])
+def test_ghost_portrait(monkeypatch, cosine, width, status):
+    import numpy as np
+    from PIL import Image
+    from app.services import duplicates, ghost
+
+    class Fake:
+        available = True
+
+        def faces(self, rgb, side, limit):
+            return [([0, 0, 200, 260], np.array([1.0, 0.0])), ([900, 0, width, width], np.array([cosine, (1 - cosine**2) ** 0.5]))]
+
+    monkeypatch.setattr(duplicates, "encoder", lambda: Fake())
+    out = ghost.check(Image.new("RGB", (1280, 900)))
+    assert out["status"] == status
+    r = risk.assess(_passport(ghost=out))
+    assert r["recommendation"] == {"match": "approve", "none": "approve"}.get(status, "review")
+    assert (r["score"] == 60) == (status == "mismatch")
