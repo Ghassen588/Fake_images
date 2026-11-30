@@ -586,3 +586,4 @@ b { font-weight: 600; }
 .case-img { max-width: 100%; max-height: 300px; margin: 10px 0; display: block; }
 .case-notes { font-size: 11px; display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
 .adv-approve { color: var(--green); } .adv-review { color: var(--amber); } .adv-reject, .late { color: var(--red); }
+.case-link { margin-top: 8px; font-size: 11px; }

@@ -43,7 +43,7 @@ def test_retention(client):
     from app.core import config
     from app.services import cases
     case_id = _scan(client)
-    assert cases.purge() == {"images": 0, "cases": 0, "orphans": 0}
+    assert cases.purge() == {"images": 0, "faces": 0, "cases": 0, "orphans": 0}
     later = time.time() + (config.settings.image_retention_days + 1) * 86400
     assert cases.purge(later)["images"] == 1
     assert client.get(f"/api/cases/{case_id}/image").status_code == 404

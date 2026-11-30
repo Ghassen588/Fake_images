@@ -52,6 +52,18 @@ MIGRATIONS: list[list[str]] = [
             at REAL NOT NULL, author TEXT NOT NULL, body BLOB NOT NULL)""",
         "CREATE INDEX notes_case ON notes(case_id)",
     ],
+    [   # 5: duplicate search
+        "ALTER TABLE cases ADD COLUMN file_idx TEXT",
+        "ALTER TABLE cases ADD COLUMN number_idx TEXT",
+        "ALTER TABLE cases ADD COLUMN features BLOB",
+        "ALTER TABLE cases ADD COLUMN face BLOB",
+        """CREATE TABLE links (
+            case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+            other_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL, other_person INTEGER NOT NULL, value REAL)""",
+        "CREATE INDEX links_case ON links(case_id)",
+        "CREATE INDEX links_other ON links(other_id)",
+    ],
 ]
 
 

@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.api.deps import client_ip, current_user, require
 from app.core.config import settings
 from app.detectors.registry import get_registry
-from app.services import analysis, audit, cases, risk
+from app.services import analysis, audit, cases, duplicates, risk
 from app.services.forensics import InvalidImageError
 
 router = APIRouter(prefix="/api", tags=["analysis"])
@@ -34,10 +34,11 @@ def _visible(report: dict, user: dict) -> dict:
 
 def _scan(analyze, name: str, data: bytes, user: dict, ip: str) -> dict:
     report = analyze(name, data)
-    report["risk"] = None if report["model"]["simulated"] else risk.assess(report)
-    if settings.store_cases and not report["model"]["simulated"]:
-        cases.store(report, data, user["username"], ip)
+    simulated = report["model"]["simulated"]
+    if settings.store_cases and not simulated:
+        cases.store(report, data, user["username"], ip)        # also compares with earlier cases and scores
     else:
+        report["risk"] = None if simulated else risk.assess(report)
         audit.record(user["username"], "scan", report["scan_id"], ip, mode=report["mode"], stored=False)
     return _visible(report, user)
 
@@ -53,6 +54,7 @@ def health(user: dict = Depends(current_user)) -> dict:
         "python": platform.python_version(),
         "limits": {"max_upload_mb": settings.max_upload_mb, "formats": list(settings.allowed_formats)},
         "detectors": {"passport": reg.passport.info(), "image": reg.image.info()},
+        "face_search": duplicates.encoder().available,
     }
 
 

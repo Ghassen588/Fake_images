@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.core import config, db, vault
-from app.services import audit
+from app.services import audit, duplicates, risk
 
 log = logging.getLogger("forgescan.cases")
 
@@ -47,22 +47,27 @@ def strip_report(report: dict) -> dict:
 
 
 def store(report: dict, data: bytes, actor: str, ip: str = "") -> None:
-    """Save one scan and its audit entry together; on any failure nothing is kept."""
+    """Compare with earlier cases, score, and save with the audit entry, in one transaction.
+    Adds `links` and `risk` to the report; on any failure nothing is kept."""
     case_id, now = report["scan_id"], time.time()
     path = image_path(case_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    blob = vault.seal_json(strip_report(report), f"{case_id}/report")
+    features = duplicates.extract(report, data)
     image = vault.seal(data, f"{case_id}/image")
     s = config.settings
-    advice = report["risk"]["recommendation"]
-    due = now + 3600 * (s.urgent_review_hours if advice == "reject" else s.review_hours)
     with path.open("xb") as fh:
         fh.write(image)
     try:
         with db.connect(write=True) as conn:
+            report["links"] = duplicates.find(conn, features)
+            report["risk"] = risk.assess(report)
+            advice = report["risk"]["recommendation"]
+            due = now + 3600 * (s.urgent_review_hours if advice == "reject" else s.review_hours)
+            blob = vault.seal_json(strip_report(report), f"{case_id}/report")
             conn.execute("INSERT INTO cases (id, created_at, created_by, mode, report, image, score, recommendation, due_at) "
                          "VALUES (?,?,?,?,?,1,?,?,?)",
                          (case_id, now, actor, report["mode"], blob, report["risk"]["score"], advice, due))
+            duplicates.save(conn, case_id, features, report["links"])
             audit.append(conn, actor, "scan", case_id, ip, mode=report["mode"], stored=True)
     except BaseException:
         path.unlink(missing_ok=True)
@@ -76,7 +81,7 @@ FILTERS = {"active": "status <> 'closed'", "open": "status = 'open'", "claimed":
 
 
 def _summary(row) -> dict:
-    d = {k: row[k] for k in row.keys() if k != "report"}
+    d = {k: row[k] for k in row.keys() if k not in ("report", "features", "face", "file_idx", "number_idx")}
     d["overdue"] = row["status"] != "closed" and row["due_at"] is not None and row["due_at"] < time.time()
     for key in ("created_at", "due_at", "closed_at"):
         d[key] = _iso(row[key])
@@ -97,8 +102,9 @@ def get(case_id: str, actor: str, ip: str = "") -> dict:
         row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
         if row is None:
             raise NotFound("No such case.")
+        links = duplicates.links_of(conn, case_id)
         audit.append(conn, actor, "case.view", case_id, ip)
-    return {**_summary(row), "report": vault.open_json(row["report"], f"{case_id}/report")}
+    return {**_summary(row), "links": links, "report": vault.open_json(row["report"], f"{case_id}/report")}
 
 
 def get_image(case_id: str, actor: str, ip: str = "") -> tuple[bytes, str]:
@@ -131,6 +137,8 @@ def purge(now: float | None = None) -> dict:
                                                 (now - s.image_retention_days * DAY,))]
         expired = [r["id"] for r in conn.execute("SELECT id FROM cases WHERE created_at < ?",
                                                  (now - s.case_retention_days * DAY,))]
+        faces = [r["id"] for r in conn.execute("SELECT id FROM cases WHERE face IS NOT NULL AND created_at < ?",
+                                               (now - s.face_retention_days * DAY,))]
         known = {r["id"] for r in conn.execute("SELECT id FROM cases")}
     for case_id in {*images, *expired}:
         image_path(case_id).unlink(missing_ok=True)
@@ -139,12 +147,14 @@ def purge(now: float | None = None) -> dict:
         if path.stem not in known and now - path.stat().st_mtime > 3600:   # not one being stored right now
             path.unlink(missing_ok=True)
             orphans += 1
-    if images or expired or orphans:
+    if images or faces or expired or orphans:
         with db.connect(write=True) as conn:
             conn.executemany("UPDATE cases SET image = 0 WHERE id = ?", [(i,) for i in images])
+            conn.executemany("UPDATE cases SET face = NULL WHERE id = ?", [(i,) for i in faces])
             conn.executemany("DELETE FROM cases WHERE id = ?", [(i,) for i in expired])
-            audit.append(conn, "system", "retention.purge", "", "", images=len(images), cases=len(expired), orphans=orphans)
-    return {"images": len(images), "cases": len(expired), "orphans": orphans}
+            audit.append(conn, "system", "retention.purge", "", "", images=len(images), faces=len(faces),
+                         cases=len(expired), orphans=orphans)
+    return {"images": len(images), "faces": len(faces), "cases": len(expired), "orphans": orphans}
 
 
 def start_purger(stop: threading.Event) -> threading.Thread:

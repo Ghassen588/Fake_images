@@ -60,6 +60,8 @@ class Settings:
     image_retention_days: float = float(os.getenv("FORGESCAN_IMAGE_RETENTION_DAYS", "30"))
     case_retention_days: float = float(os.getenv("FORGESCAN_CASE_RETENTION_DAYS", "365"))
 
+    face_retention_days: float = float(os.getenv("FORGESCAN_FACE_RETENTION_DAYS", "90"))   # face embeddings (biometric)
+
     # Review deadlines, in hours after the scan
     review_hours: float = float(os.getenv("FORGESCAN_REVIEW_HOURS", "24"))
     urgent_review_hours: float = float(os.getenv("FORGESCAN_URGENT_REVIEW_HOURS", "4"))   # recommendation = reject

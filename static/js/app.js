@@ -678,6 +678,8 @@
     if (prep.face_box) place(prep.face_box, "ov-face", "FACE");
   }
 
+  const LINK_LABEL = { same_file: "Same file as", near_image: "Near-identical image:", same_number: "Same passport number as", same_face: "Similar face:" };
+  window.FS.linkLabel = LINK_LABEL;
   const ADVICE = { approve: ["ok", "APPROVE"], review: ["warn", "REVIEW"], reject: ["bad", "REJECT"] };
 
   function riskBlock(r) {
@@ -691,6 +693,7 @@
         ${k.reasons.map((x) => `<div class="risk-row"><b>+${esc(x.points)}</b><span>${esc(x.label)}${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</span></div>`).join("")}
         ${k.missing_evidence.map((x) => `<div class="risk-row"><b>?</b><span>${esc(x)}</span></div>`).join("")}
         ${p?.status === "ok" ? `<div class="risk-row"><b>·</b><span>Portrait check: ${esc((VERDICT_STYLE[p.verdict] || { title: p.verdict }).title)} (${pct(p.confidence)})</span></div>` : ""}
+        ${(r.links || []).map((x) => `<div class="risk-row"><b>⇄</b><span>${LINK_LABEL[x.kind] || esc(x.kind)} ${esc(x.case)}${x.other_person ? " <b>other identity</b>" : ""}</span></div>`).join("")}
         <div class="risk-note">Starting rules, not validated yet (${esc(k.rules)}). An analyst decides.</div>
       </div>`;
   }

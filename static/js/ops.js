@@ -48,7 +48,7 @@
     openId = id;
     const c = await api(`/api/cases/${id}`);
     const r = c.report, me = window.FS.user.username;
-    const card = window.FS.renderCard(r);
+    const card = window.FS.renderCard({ ...r, links: [] });   // live links are listed below
     const acts = [];
     if (can("admin", "analyst")) {
       if (c.status === "open") acts.push(`<button class="btn" data-act="claim">CLAIM</button>`);
@@ -60,6 +60,8 @@
       <div class="case-head"><b>${esc(c.id)}</b> <span class="dim">${when(c.created_at)} · by ${esc(c.created_by)} · due ${when(c.due_at)}</span></div>
       ${c.image ? `<img class="case-img" alt="Uploaded image" src="/api/cases/${encodeURIComponent(c.id)}/image" />` : `<p class="dim">Image deleted (retention period over).</p>`}
       <div class="verdict ${card.cls}">${card.html}</div>
+      ${c.links.map((x) => `<div class="case-link"><button class="btn btn-sm" data-case="${esc(x.case)}">${esc(x.case)}</button>
+        ${esc(window.FS.linkLabel[x.kind] || x.kind)}${x.other_person ? ' <b class="late">OTHER IDENTITY</b>' : ""}</div>`).join("")}
       ${c.decision ? `<p>Decision: <b>${esc(c.decision)}</b> (${esc(c.label)}) by ${esc(c.decided_by)}${c.second_by ? `, confirmed by ${esc(c.second_by)}` : ""}</p>` : ""}
       <div class="case-notes">${c.notes.map((n) => `<div><span class="dim">${when(n.at)} ${esc(n.author)}</span> ${esc(n.text)}</div>`).join("")}</div>
       ${can("admin", "analyst") ? `<textarea id="case-text" rows="2" maxlength="2000" placeholder="${deciding || second ? "Reason (required)" : "Note"}"></textarea>` : ""}
