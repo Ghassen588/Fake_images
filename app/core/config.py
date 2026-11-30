@@ -55,6 +55,11 @@ class Settings:
     session_idle_minutes: float = float(os.getenv("FORGESCAN_SESSION_IDLE_MINUTES", "30"))
     cookie_secure: bool = _env_bool("FORGESCAN_COOKIE_SECURE", False)   # set to 1 behind HTTPS
 
+    # Case storage (encrypted) and how long it is kept
+    store_cases: bool = _env_bool("FORGESCAN_STORE_CASES", True)
+    image_retention_days: float = float(os.getenv("FORGESCAN_IMAGE_RETENTION_DAYS", "30"))
+    case_retention_days: float = float(os.getenv("FORGESCAN_CASE_RETENTION_DAYS", "365"))
+
     static_dir: Path = BASE_DIR / "static"
     models_dir: Path = Path(os.getenv("FORGESCAN_MODELS_DIR", str(BASE_DIR / "models")))
 

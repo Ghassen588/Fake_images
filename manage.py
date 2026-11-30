@@ -3,13 +3,14 @@
     python manage.py create-user NAME --role admin
     python manage.py reset-password NAME
     python manage.py verify-audit
+    python manage.py purge              # apply the retention limits now
 """
 import argparse
 import getpass
 import sys
 
 from app.core import config, db
-from app.services import accounts, audit
+from app.services import accounts, audit, cases
 
 
 def _ask_password() -> str:
@@ -28,6 +29,7 @@ def main() -> int:
     r = sub.add_parser("reset-password")
     r.add_argument("username")
     sub.add_parser("verify-audit")
+    sub.add_parser("purge")
     args = parser.parse_args()
 
     db.init()
@@ -46,6 +48,8 @@ def main() -> int:
             print(f"Audit log intact: {result['intact']} ({result['entries']} entries checked"
                   + (f", broken at entry {result['broken_at']})" if result["broken_at"] else ")"))
             return 0 if result["intact"] else 1
+        elif args.command == "purge":
+            print(cases.purge())
     except accounts.AccountError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

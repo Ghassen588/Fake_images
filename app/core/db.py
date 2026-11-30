@@ -27,6 +27,12 @@ MIGRATIONS: list[list[str]] = [
         "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END",
         "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END",
     ],
+    [   # 2: cases
+        """CREATE TABLE cases (
+            id TEXT PRIMARY KEY, created_at REAL NOT NULL, created_by TEXT NOT NULL,
+            mode TEXT NOT NULL, report BLOB NOT NULL, image INTEGER NOT NULL)""",
+        "CREATE INDEX cases_created ON cases(created_at)",
+    ],
 ]
 
 

@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.api.deps import client_ip, current_user, require
 from app.core.config import settings
 from app.detectors.registry import get_registry
-from app.services import analysis, audit
+from app.services import analysis, audit, cases
 from app.services.forensics import InvalidImageError
 
 router = APIRouter(prefix="/api", tags=["analysis"])
@@ -34,7 +34,10 @@ def _visible(report: dict, user: dict) -> dict:
 
 def _scan(analyze, name: str, data: bytes, user: dict, ip: str) -> dict:
     report = analyze(name, data)
-    audit.record(user["username"], "scan", report["scan_id"], ip, mode=report["mode"])
+    if settings.store_cases and not report["model"]["simulated"]:
+        cases.store(report, data, user["username"], ip)
+    else:
+        audit.record(user["username"], "scan", report["scan_id"], ip, mode=report["mode"], stored=False)
     return _visible(report, user)
 
 

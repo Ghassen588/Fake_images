@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -10,10 +11,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.account_routes import router as account_router
+from app.api.case_routes import router as case_router
 from app.api.routes import router
 from app.core import db
 from app.core.config import settings
 from app.detectors.registry import get_registry
+from app.services import cases
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
 
@@ -35,7 +38,11 @@ def _foreign_origin(request) -> bool:
 async def lifespan(_: FastAPI):
     db.init()
     get_registry()  # load models once at startup
+    stop = threading.Event()
+    purger = cases.start_purger(stop)
     yield
+    stop.set()
+    purger.join(timeout=10)
 
 
 def create_app() -> FastAPI:
@@ -65,6 +72,7 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(account_router)
+    app.include_router(case_router)
     app.include_router(router)
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
 

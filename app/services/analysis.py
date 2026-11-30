@@ -11,7 +11,7 @@ from app.services.countries import resolve_country
 
 
 def _scan_id(prefix: str) -> str:
-    return f"{prefix}-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(3).upper()}"
+    return f"{prefix}-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(6).upper()}"
 
 
 def _file_block(filename: str, loaded: forensics.LoadedImage) -> dict:
