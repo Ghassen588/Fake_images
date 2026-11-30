@@ -60,6 +60,9 @@ class Settings:
     image_retention_days: float = float(os.getenv("FORGESCAN_IMAGE_RETENTION_DAYS", "30"))
     case_retention_days: float = float(os.getenv("FORGESCAN_CASE_RETENTION_DAYS", "365"))
 
+    # Risk rules (points and thresholds); empty = app/core/risk_rules.json
+    risk_rules: str = os.getenv("FORGESCAN_RISK_RULES", "")
+
     static_dir: Path = BASE_DIR / "static"
     models_dir: Path = Path(os.getenv("FORGESCAN_MODELS_DIR", str(BASE_DIR / "models")))
 

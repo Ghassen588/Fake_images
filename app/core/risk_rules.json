@@ -1,0 +1,24 @@
+{
+  "version": "2026-11-30-unvalidated",
+  "thresholds": { "review": 25, "reject": 75 },
+  "points": {
+    "specimen": 100,
+    "mrz_check_digits": 45,
+    "date_logic": 60,
+    "printed_zone_fail": 70,
+    "printed_zone_warn": 20,
+    "number_format_fail": 40,
+    "number_format_warn": 15,
+    "expired": 25,
+    "mrz_corrected": 10,
+    "issuer_differs": 5,
+    "portrait_ai": 30,
+    "portrait_edited": 30,
+    "image_ai": 80,
+    "image_edited": 80,
+    "editing_software": 25,
+    "same_number_other_person": 70,
+    "same_face_other_person": 60,
+    "same_image_other_person": 70
+  }
+}

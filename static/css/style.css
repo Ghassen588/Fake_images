@@ -557,3 +557,12 @@ b { font-weight: 600; }
 .gate-box label { display: flex; flex-direction: column; gap: 5px; font-size: 10px; letter-spacing: .14em; color: var(--text-dim); }
 .gate-box input { padding: 9px 10px; font: inherit; font-size: 13px; color: var(--text); background: var(--bg-2); border: 1px solid var(--panel-edge); }
 .gate-error { margin: 0; min-height: 18px; font-size: 11px; color: var(--red); }
+
+/* Risk score */
+.risk { --k: var(--green); margin-top: 16px; padding: 12px; border: 1px solid var(--k); display: flex; flex-direction: column; gap: 7px; }
+.risk.warn { --k: var(--amber); } .risk.bad { --k: var(--red); }
+.risk-head { display: flex; align-items: center; gap: 14px; font-size: 10px; letter-spacing: .12em; color: var(--k); }
+.risk-score { font: 900 30px/1 var(--font-display); }
+.risk-row { display: grid; grid-template-columns: 46px 1fr; gap: 8px; font-size: 11px; }
+.risk-row b { color: var(--k); } .risk-row small { display: block; color: var(--text-dim); }
+.risk-note { font-size: 10px; color: var(--text-dim); }

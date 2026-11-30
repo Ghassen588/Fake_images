@@ -374,7 +374,7 @@
 
     try {
       const [report] = await Promise.all([request, narrate]);
-      log(`Scan ${report.scan_id} complete in ${report.elapsed_ms} ms`, "ok");
+      log(`Scan ${report.scan_id} complete${report.elapsed_ms ? ` in ${report.elapsed_ms} ms` : ""}`, "ok");
       if (report.received) {
         log("Submitted. The result is reserved for analysts.", "ok");
       } else {
@@ -678,6 +678,23 @@
     if (prep.face_box) place(prep.face_box, "ov-face", "FACE");
   }
 
+  const ADVICE = { approve: ["ok", "APPROVE"], review: ["warn", "REVIEW"], reject: ["bad", "REJECT"] };
+
+  function riskBlock(r) {
+    const k = r.risk;
+    if (!k) return "";
+    const [cls, text] = ADVICE[k.recommendation];
+    const p = r.portrait;
+    return `
+      <div class="risk ${cls}">
+        <div class="risk-head"><span class="risk-score">${esc(k.score)}</span><span>RISK / 100<br /><b>RECOMMENDATION: ${text}</b></span></div>
+        ${k.reasons.map((x) => `<div class="risk-row"><b>+${esc(x.points)}</b><span>${esc(x.label)}${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</span></div>`).join("")}
+        ${k.missing_evidence.map((x) => `<div class="risk-row"><b>?</b><span>${esc(x)}</span></div>`).join("")}
+        ${p?.status === "ok" ? `<div class="risk-row"><b>·</b><span>Portrait check: ${esc((VERDICT_STYLE[p.verdict] || { title: p.verdict }).title)} (${pct(p.confidence)})</span></div>` : ""}
+        <div class="risk-note">Starting rules, not validated yet (${esc(k.rules)}). An analyst decides.</div>
+      </div>`;
+  }
+
   function renderReport(r) {
     state.current = r;
     el.intelIdle.classList.add("hidden");
@@ -694,7 +711,7 @@
     // Verdict
     const card = r.mode === "passport" ? passportCard(r) : imageCard(r);
     el.verdict.className = `verdict ${card.cls}`;
-    el.verdict.innerHTML = card.html;
+    el.verdict.innerHTML = card.html + riskBlock(r);
     requestAnimationFrame(() => requestAnimationFrame(() =>
       $$(".meter-fill", el.verdict).forEach((f) => (f.style.width = `${f.dataset.w}%`))));
 

@@ -33,6 +33,10 @@ MIGRATIONS: list[list[str]] = [
             mode TEXT NOT NULL, report BLOB NOT NULL, image INTEGER NOT NULL)""",
         "CREATE INDEX cases_created ON cases(created_at)",
     ],
+    [   # 3: risk
+        "ALTER TABLE cases ADD COLUMN score REAL",
+        "ALTER TABLE cases ADD COLUMN recommendation TEXT",
+    ],
 ]
 
 

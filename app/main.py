@@ -16,7 +16,7 @@ from app.api.routes import router
 from app.core import db
 from app.core.config import settings
 from app.detectors.registry import get_registry
-from app.services import cases
+from app.services import cases, risk
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
 
@@ -37,6 +37,7 @@ def _foreign_origin(request) -> bool:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    risk.load_rules()  # refuse to start with invalid rules
     get_registry()  # load models once at startup
     stop = threading.Event()
     purger = cases.start_purger(stop)

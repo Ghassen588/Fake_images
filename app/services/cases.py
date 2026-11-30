@@ -57,15 +57,16 @@ def store(report: dict, data: bytes, actor: str, ip: str = "") -> None:
         fh.write(image)
     try:
         with db.connect(write=True) as conn:
-            conn.execute("INSERT INTO cases (id, created_at, created_by, mode, report, image) VALUES (?,?,?,?,?,1)",
-                         (case_id, now, actor, report["mode"], blob))
+            conn.execute("INSERT INTO cases (id, created_at, created_by, mode, report, image, score, recommendation) "
+                         "VALUES (?,?,?,?,?,1,?,?)",
+                         (case_id, now, actor, report["mode"], blob, report["risk"]["score"], report["risk"]["recommendation"]))
             audit.append(conn, actor, "scan", case_id, ip, mode=report["mode"], stored=True)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
 
 
-_LIST = "id, created_at, created_by, mode, image"
+_LIST = "id, created_at, created_by, mode, image, score, recommendation"
 
 
 def _summary(row) -> dict:
