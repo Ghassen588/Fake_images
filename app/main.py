@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.account_routes import router as account_router
-from app.api.case_routes import evaluation_router, router as case_router
+from app.api.case_routes import insight_router, router as case_router
 from app.api.routes import router
 from app.core import db
 from app.core.config import settings
@@ -74,7 +74,7 @@ def create_app() -> FastAPI:
 
     app.include_router(account_router)
     app.include_router(case_router)
-    app.include_router(evaluation_router)
+    app.include_router(insight_router)
     app.include_router(router)
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
 

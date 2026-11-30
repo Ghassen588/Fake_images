@@ -22,9 +22,10 @@
     document.querySelector(".modes").classList.toggle("hidden", view !== "scan");
     document.querySelector("main.grid").classList.toggle("hidden", view !== "scan");
     $("ops").classList.toggle("hidden", view === "scan");
-    ["cases", "audit", "users"].forEach((v) => $(`view-${v}`).classList.toggle("hidden", v !== view));
+    ["cases", "rings", "audit", "users"].forEach((v) => $(`view-${v}`).classList.toggle("hidden", v !== view));
     $("ops-error").textContent = "";
     if (view === "cases") run(loadCases);
+    if (view === "rings") run(loadRings);
     if (view === "audit") run(loadAudit);
     if (view === "users") run(loadUsers);
   }
@@ -100,6 +101,12 @@
     await loadCases();
   }
 
+  // ── rings ───────────────────────────────────────────────────
+  async function loadRings() {
+    const data = await api(`/api/rings?rings_only=${!$("rings-all").checked}`);
+    window.FS.drawRings(data, $("ring-root"), (id) => { show("cases"); run(() => openCase(id)); });
+  }
+
   // ── audit ───────────────────────────────────────────────────
   const share = (v) => (v.rate === null ? "—" : `${v.hits}/${v.n} = ${Math.round(v.rate * 100)}% (${Math.round(v.low * 100)}–${Math.round(v.high * 100)}%)`);
   async function loadEvaluation() {
@@ -135,7 +142,7 @@
 
   // ── wiring ──────────────────────────────────────────────────
   window.FS.ready.then(() => {
-    const allowed = { scan: ["admin", "analyst", "submitter"], cases: ["admin", "analyst", "auditor"], audit: ["admin", "auditor"], users: ["admin"] };
+    const allowed = { scan: ["admin", "analyst", "submitter"], cases: ["admin", "analyst", "auditor"], rings: ["admin", "analyst", "auditor"], audit: ["admin", "auditor"], users: ["admin"] };
     document.querySelectorAll(".ops-tab").forEach((b) => {
       b.classList.toggle("hidden", !can(...allowed[b.dataset.view]));
       b.addEventListener("click", () => show(b.dataset.view));
@@ -143,6 +150,7 @@
     show(can(...allowed.scan) ? "scan" : "cases");
 
     $("case-filter").addEventListener("change", () => { offset = 0; run(loadCases); });
+    $("rings-all").addEventListener("change", () => run(loadRings));
     $("case-prev").addEventListener("click", () => { offset = Math.max(0, offset - PAGE); run(loadCases); });
     $("case-next").addEventListener("click", () => { offset += PAGE; run(loadCases); });
     const pick = (e) => { const id = e.target.closest("tr")?.dataset.id; if (id) run(() => openCase(id)); };

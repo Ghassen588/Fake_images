@@ -596,3 +596,20 @@ b { font-weight: 600; }
 .heat-toggle[aria-pressed="true"] { background: var(--red); color: #000; }
 .case-pic { position: relative; width: fit-content; margin: 10px 0; }
 .case-pic .case-img { margin: 0; }
+
+/* Fraud rings */
+.ring-root { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.ring-card { margin: 0; padding: 10px; border: 1px solid var(--line); min-width: 0; }
+.ring-card figcaption, .ring-key, .ring-card summary, .ops-bar label { font-size: 11px; }
+.ring-svg { width: 100%; height: auto; display: block; }
+.edge { stroke: var(--text-dim); stroke-width: 1.5; }
+.edge.conflict { stroke: var(--red); stroke-width: 2.5; stroke-dasharray: 7 4; }
+.edge-hit { stroke: transparent; stroke-width: 14; }
+.ring-node { cursor: pointer; color: var(--text-dim); }
+.ring-node.adv-approve { color: var(--green); } .ring-node.adv-review { color: var(--amber); } .ring-node.adv-reject { color: var(--red); }
+.ring-node circle { fill: var(--bg-2); stroke: currentColor; stroke-width: 2; }
+.ring-node:hover circle, .ring-node:focus circle { stroke-width: 4; }
+.ring-node:focus { outline: none; }
+.ring-node text { fill: var(--text); font: 600 10px var(--font-mono); pointer-events: none; }
+.key-line { display: inline-block; width: 26px; border-top: 2px solid var(--text-dim); vertical-align: middle; }
+.key-line.conflict { border-top: 3px dashed var(--red); }
