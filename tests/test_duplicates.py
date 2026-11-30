@@ -85,3 +85,16 @@ def test_blank_images_are_not_near_duplicates():
     buf = io.BytesIO()
     Image.new("RGB", (64, 64), (9, 9, 9)).save(buf, "PNG")
     assert duplicates.extract({"file": {"sha256": "x"}}, buf.getvalue())["phash"] is None
+
+
+def test_rings_keep_only_groups_with_conflicting_identities(client):
+    _store(_report("a"), _photo(1))
+    _store(_report("b", name="MARTIN OMAR", birth="1980-01-01", case="PSP-20260101-B2"), _photo(2))
+    _store(_report("c", number="C33333333", case="PSP-20260101-C3"), _photo(3))
+    _store(_report("d", number="C33333333", case="PSP-20260101-D4"), _photo(4))
+    data = client.get("/api/rings").json()
+    assert [[c["id"] for c in g["cases"]] for g in data["groups"]] == [["PSP-20260101-A1", "PSP-20260101-B2"]]
+    assert data["groups"][0]["edges"][0]["other_person"] and data["hidden"] == 0
+    everything = client.get("/api/rings?rings_only=false").json()["groups"]
+    assert [g["ring"] for g in everything] == [True, False]
+    assert "KASKEL" not in str(everything)

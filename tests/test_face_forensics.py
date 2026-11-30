@@ -208,3 +208,20 @@ def test_api_auto_selects_ensemble(monkeypatch, fake_models):
         body = client.post("/api/analyze/image", files={"file": ("x.jpg", buf.getvalue(), "image/jpeg")}).json()
         assert body["authenticity"]["verdict"] in {"AUTHENTIC", "AI_GENERATED", "MANIPULATED"}
         assert body["authenticity"]["extra"]["preprocessing"]["strategy"] == "center_square"
+
+
+def test_edit_map_covers_the_model_crop(fake_models):
+    import numpy as np
+    from PIL import Image
+    from app.detectors.face_forensics import FaceForensicsImageDetector
+
+    det = FaceForensicsImageDetector(models_dir=fake_models)
+    det.load()
+    det.cfg["authenticity_threshold"] = 1.1          # force a suspicious verdict
+    img = Image.fromarray(np.random.default_rng(0).integers(0, 255, (300, 400, 3), np.uint8))
+    out = det.predict(img)
+    heat = out.extra["edit_map"]
+    assert heat["box"] == out.extra["preprocessing"]["crop_box"] and heat["image_size"] == [400, 300]
+    assert len(heat["grid"]) == 8 and max(max(r) for r in heat["grid"]) == 100 and min(min(r) for r in heat["grid"]) >= 0
+    det.cfg["authenticity_threshold"] = 0.0
+    assert det.predict(img).extra["edit_map"] is None

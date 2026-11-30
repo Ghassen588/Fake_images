@@ -7,7 +7,7 @@
   const { api } = window.FS;
   const PAGE = 50;
   const can = (...roles) => roles.includes(window.FS.user.role);
-  let offset = 0, openId = null;
+  let offset = 0, openId = null, openReport = null;
 
   function fail(err) { $("ops-error").textContent = err.message; }
   async function run(fn) {
@@ -22,9 +22,11 @@
     document.querySelector(".modes").classList.toggle("hidden", view !== "scan");
     document.querySelector("main.grid").classList.toggle("hidden", view !== "scan");
     $("ops").classList.toggle("hidden", view === "scan");
-    ["cases", "audit", "users"].forEach((v) => $(`view-${v}`).classList.toggle("hidden", v !== view));
+    ["dashboard", "cases", "rings", "audit", "users"].forEach((v) => $(`view-${v}`).classList.toggle("hidden", v !== view));
     $("ops-error").textContent = "";
     if (view === "cases") run(loadCases);
+    if (view === "dashboard") run(loadDashboard);
+    if (view === "rings") run(loadRings);
     if (view === "audit") run(loadAudit);
     if (view === "users") run(loadUsers);
   }
@@ -47,6 +49,7 @@
   async function openCase(id) {
     openId = id;
     const c = await api(`/api/cases/${id}`);
+    openReport = c.report;
     const r = c.report, me = window.FS.user.username;
     const card = window.FS.renderCard({ ...r, links: [] });   // live links are listed below
     const acts = [];
@@ -58,7 +61,8 @@
     const second = can("admin", "analyst") && c.status === "second_review" && c.decided_by !== me;
     $("case-detail").innerHTML = `
       <div class="case-head"><b>${esc(c.id)}</b> <span class="dim">${when(c.created_at)} · by ${esc(c.created_by)} · due ${when(c.due_at)}</span></div>
-      ${c.image ? `<img class="case-img" alt="Uploaded image" src="/api/cases/${encodeURIComponent(c.id)}/image" />` : `<p class="dim">Image deleted (retention period over).</p>`}
+      ${c.image ? `<div class="case-pic"><img class="case-img" alt="Uploaded image" src="/api/cases/${encodeURIComponent(c.id)}/image" /></div>
+        ${window.FS.editMap(r) ? `<button class="btn btn-sm" data-act="heat">HEATMAP</button> <span class="dim small">What drove the photo model's verdict. Not proof of an edit.</span>` : ""}` : `<p class="dim">Image deleted (retention period over).</p>`}
       <div class="verdict ${card.cls}">${card.html}</div>
       ${c.links.map((x) => `<div class="case-link"><button class="btn btn-sm" data-case="${esc(x.case)}">${esc(x.case)}</button>
         ${esc(window.FS.linkLabel[x.kind] || x.kind)}${x.other_person ? ' <b class="late">OTHER IDENTITY</b>' : ""}</div>`).join("")}
@@ -78,6 +82,10 @@
   }
 
   async function act(name) {
+    if (name === "heat") {
+      const pic = document.querySelector(".case-pic"), old = pic.querySelector(".heat");
+      return old ? old.remove() : pic.appendChild(window.FS.heatCanvas(window.FS.editMap(openReport)));
+    }
     const id = openId, base = `/api/cases/${id}`, text = $("case-text")?.value || "";
     if (name === "claim" || name === "release") await api(`${base}/${name}`, "POST");
     else if (name === "note") await api(`${base}/notes`, "POST", { text });
@@ -92,6 +100,17 @@
     }
     await openCase(id);
     await loadCases();
+  }
+
+  // ── dashboard ───────────────────────────────────────────────
+  async function loadDashboard() {
+    window.FS.drawDashboard(await api(`/api/dashboard?days=${$("dash-days").value}`), $("dash-root"));
+  }
+
+  // ── rings ───────────────────────────────────────────────────
+  async function loadRings() {
+    const data = await api(`/api/rings?rings_only=${!$("rings-all").checked}`);
+    window.FS.drawRings(data, $("ring-root"), (id) => { show("cases"); run(() => openCase(id)); });
   }
 
   // ── audit ───────────────────────────────────────────────────
@@ -129,7 +148,7 @@
 
   // ── wiring ──────────────────────────────────────────────────
   window.FS.ready.then(() => {
-    const allowed = { scan: ["admin", "analyst", "submitter"], cases: ["admin", "analyst", "auditor"], audit: ["admin", "auditor"], users: ["admin"] };
+    const allowed = { scan: ["admin", "analyst", "submitter"], dashboard: ["admin", "analyst", "auditor"], cases: ["admin", "analyst", "auditor"], rings: ["admin", "analyst", "auditor"], audit: ["admin", "auditor"], users: ["admin"] };
     document.querySelectorAll(".ops-tab").forEach((b) => {
       b.classList.toggle("hidden", !can(...allowed[b.dataset.view]));
       b.addEventListener("click", () => show(b.dataset.view));
@@ -137,6 +156,8 @@
     show(can(...allowed.scan) ? "scan" : "cases");
 
     $("case-filter").addEventListener("change", () => { offset = 0; run(loadCases); });
+    $("dash-days").addEventListener("change", () => run(loadDashboard));
+    $("rings-all").addEventListener("change", () => run(loadRings));
     $("case-prev").addEventListener("click", () => { offset = Math.max(0, offset - PAGE); run(loadCases); });
     $("case-next").addEventListener("click", () => { offset += PAGE; run(loadCases); });
     const pick = (e) => { const id = e.target.closest("tr")?.dataset.id; if (id) run(() => openCase(id)); };

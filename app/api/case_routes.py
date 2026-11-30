@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.deps import client_ip, require
-from app.services import cases, evaluation, review
+from app.services import cases, dashboard, evaluation, review, rings
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 can_read = require("admin", "analyst", "auditor")
 can_review = require("admin", "analyst")
 is_admin = require("admin")
-evaluation_router = APIRouter(prefix="/api", tags=["evaluation"])
+insight_router = APIRouter(prefix="/api", tags=["insight"])
 
 
 class Note(BaseModel):
@@ -88,6 +88,16 @@ def second(case_id: str, body: Second, request: Request, user: dict = Depends(ca
     _call(review.second_opinion, case_id, body.confirm, body.reason, user["username"], client_ip(request))
 
 
-@evaluation_router.get("/evaluation")
+@insight_router.get("/evaluation")
 def evaluate(user: dict = Depends(require("admin", "auditor"))) -> dict:
     return evaluation.from_cases()
+
+
+@insight_router.get("/rings")
+def ring_graph(rings_only: bool = True, user: dict = Depends(can_read)) -> dict:
+    return rings.graph(rings_only)
+
+
+@insight_router.get("/dashboard")
+def figures(days: int = Query(30, ge=1, le=90), user: dict = Depends(can_read)) -> dict:
+    return dashboard.build(days)

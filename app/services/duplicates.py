@@ -49,14 +49,20 @@ class FaceEncoder:
 
     def embed(self, rgb: np.ndarray) -> np.ndarray | None:
         """Unit-length embedding of the largest face, or None."""
+        found = self.faces(rgb, min(1024, max(rgb.shape[:2])), limit=1)
+        return found[0][1] if found else None
+
+    def faces(self, rgb: np.ndarray, side: int, limit: int) -> list[tuple[list[float], np.ndarray]]:
+        """The largest faces, biggest first: (box [x, y, w, h] in `rgb`, unit-length embedding).
+        The image is resized to a long side of `side` before detection."""
         import cv2
 
         if not self.available:
-            return None
-        s = min(1.0, 1024 / max(rgb.shape[:2]))
+            return []
+        s = side / max(rgb.shape[:2])
         bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        if s < 1:
-            bgr = cv2.resize(bgr, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+        if s != 1:
+            bgr = cv2.resize(bgr, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
         with self._lock:
             if self._models is None:
                 self._models = (cv2.FaceDetectorYN.create(str(self.files[0]), "", (320, 320), 0.8),
@@ -64,12 +70,12 @@ class FaceEncoder:
             detector, recognizer = self._models
             detector.setInputSize((bgr.shape[1], bgr.shape[0]))
             _, faces = detector.detect(bgr)
-            if faces is None or not len(faces):
-                return None
-            face = max(faces, key=lambda f: f[2] * f[3])
-            vec = recognizer.feature(recognizer.alignCrop(bgr, face)).ravel().astype(np.float32)
-        norm = float(np.linalg.norm(vec))
-        return vec / norm if norm > 0 else None
+            if faces is None:
+                return []
+            largest = sorted(faces, key=lambda f: -f[2] * f[3])[:limit]
+            vectors = [recognizer.feature(recognizer.alignCrop(bgr, f)).ravel().astype(np.float32) for f in largest]
+        return [([round(float(v) / s, 1) for v in f[:4]], vec / np.linalg.norm(vec))
+                for f, vec in zip(largest, vectors) if np.linalg.norm(vec) > 0]
 
 
 _encoders: dict[Path, FaceEncoder] = {}

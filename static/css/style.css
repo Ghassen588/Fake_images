@@ -589,3 +589,48 @@ b { font-weight: 600; }
 .case-link { margin-top: 8px; font-size: 11px; }
 .ops h3 { margin: 16px 0 8px; font-size: 11px; letter-spacing: .14em; color: var(--accent); }
 .eval p { font-size: 11px; margin: 8px 0 0; }
+
+/* Edit heatmap */
+.heat { position: absolute; pointer-events: none; }
+.heat-toggle { padding: 4px 10px; font-size: 10px; letter-spacing: .14em; cursor: pointer; color: var(--red); background: none; border: 1px solid var(--red); }
+.heat-toggle[aria-pressed="true"] { background: var(--red); color: #000; }
+.case-pic { position: relative; width: fit-content; margin: 10px 0; }
+.case-pic .case-img { margin: 0; }
+
+/* Fraud rings */
+.ring-root { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.ring-card { margin: 0; padding: 10px; border: 1px solid var(--line); min-width: 0; }
+.ring-card figcaption, .ring-key, .ring-card summary, .ops-bar label { font-size: 11px; }
+.ring-svg { width: 100%; height: auto; display: block; }
+.edge { stroke: var(--text-dim); stroke-width: 1.5; }
+.edge.conflict { stroke: var(--red); stroke-width: 2.5; stroke-dasharray: 7 4; }
+.edge-hit { stroke: transparent; stroke-width: 14; }
+.ring-node { cursor: pointer; color: var(--text-dim); }
+.ring-node.adv-approve { color: var(--green); } .ring-node.adv-review { color: var(--amber); } .ring-node.adv-reject { color: var(--red); }
+.ring-node circle { fill: var(--bg-2); stroke: currentColor; stroke-width: 2; }
+.ring-node:hover circle, .ring-node:focus circle { stroke-width: 4; }
+.ring-node:focus { outline: none; }
+.ring-node text { fill: var(--text); font: 600 10px var(--font-mono); pointer-events: none; }
+.key-line { display: inline-block; width: 26px; border-top: 2px solid var(--text-dim); vertical-align: middle; }
+.key-line.conflict { border-top: 3px dashed var(--red); }
+
+/* Dashboard */
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.dash-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--line); }
+.dash-tile span { font-size: 10px; letter-spacing: .14em; color: var(--text-dim); }
+.dash-tile b { font: 700 24px/1 var(--font-display); color: var(--text); }
+.dash-tile small { font-size: 10px; color: var(--text-dim); }
+.dash-svg { width: 100%; height: auto; display: block; }
+.dash-svg .gridline { stroke: var(--line); }
+.dash-svg .axis { fill: var(--text-dim); font: 10px var(--font-mono); }
+.dash-svg .hit { fill: transparent; }
+.dash-svg .day:hover .hit, .dash-svg .day:focus .hit { fill: rgba(255, 255, 255, .06); }
+.dash-svg .day:focus { outline: none; }
+rect.s-approve { fill: #00a86b; } rect.s-review { fill: #c98500; } rect.s-reject { fill: #ff5c72; }
+.dash-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; margin-bottom: 6px; }
+.dash-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+.dash-legend i.s-approve { background: #00a86b; } .dash-legend i.s-review { background: #c98500; } .dash-legend i.s-reject { background: #ff5c72; }
+.dash-tip { margin-left: auto; min-height: 17px; }
+.ops summary { font-size: 11px; cursor: pointer; margin: 8px 0; }
+.reason { display: grid; grid-template-columns: minmax(140px, 300px) 1fr 40px; gap: 10px; align-items: center; font-size: 11px; padding: 3px 0; }
+.reason i { height: 12px; } .reason u { display: block; height: 100%; min-width: 2px; background: #2a9fd6; border-radius: 0 4px 4px 0; }

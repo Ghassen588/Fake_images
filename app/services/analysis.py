@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 
 from app.detectors.registry import get_registry
-from app.services import forensics
+from app.services import forensics, ghost
 from app.services.countries import resolve_country
 
 log = logging.getLogger("forgescan.analysis")
@@ -37,15 +37,20 @@ def _forensics_block(loaded: forensics.LoadedImage) -> dict:
     }
 
 
+def upright(image, result):
+    """The page turned the way its MRZ was read."""
+    variant = (result.extra.get("preprocessing") or {}).get("variant")
+    if variant in ("rotate90", "rotate270"):
+        return image.rotate(-90 if variant == "rotate90" else 90, expand=True)
+    return image
+
+
 def check_portrait(image, result, detector) -> dict:
     """Run the photo-authenticity model on the passport's portrait, page turned upright."""
     if result is None or not detector.loaded or detector.simulated:
         return {"status": "unavailable"}
-    variant = (result.extra.get("preprocessing") or {}).get("variant")
-    if variant in ("rotate90", "rotate270"):
-        image = image.rotate(-90 if variant == "rotate90" else 90, expand=True)
     try:
-        a = detector.predict(image)
+        a = detector.predict(upright(image, result))
     except Exception:       # the MRZ result must survive a failing photo model
         log.exception("Portrait check failed")
         return {"status": "error"}
@@ -79,6 +84,7 @@ def analyze_passport(filename: str, data: bytes) -> dict:
         "country": country,
         "mrz": mrz,
         "portrait": None if detector.simulated else check_portrait(loaded.image, result, get_registry().image),
+        "ghost": None if detector.simulated or result is None else ghost.check(upright(loaded.image, result)),
         "forensics": _forensics_block(loaded),
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
     }

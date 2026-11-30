@@ -217,6 +217,9 @@ unless `FORGESCAN_COOKIE_SECURE=1` is set, which requires an HTTPS proxy in fron
 - **Review:** claim, decide, label. A rejection needs a second analyst.
 - **Duplicates:** same file, near-identical image, passport number and face. Face search is off until you run
   `python scripts/download_face_models.py`; embeddings are biometric data, so check your legal basis first.
+- **Second portrait:** the main photo is compared with the ghost image (needs the face models).
+- **Heatmap:** shows which areas drove a suspicious photo verdict. It explains the model; it is not proof of an edit.
+- **Fraud rings and dashboard:** groups of linked cases, volumes, late cases, fraud share and analyst disagreement.
 - **Evaluation:** `python scripts/evaluate.py manifest.csv` on an independent labelled set; the console shows the same figures for reviewed cases.
 
 Not included: multi-factor sign-in, liveness, NFC, ID cards (TD1), background jobs, key rotation. Not a substitute for a legal review.

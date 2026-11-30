@@ -67,7 +67,7 @@
     viewer: $("#viewer"), dropzone: $("#dropzone"), fileInput: $("#file-input"),
     stage: $("#stage"), stageInner: $("#stage-inner"), imgOriginal: $("#img-original"), imgEla: $("#img-ela"),
     splitHandle: $("#split-handle"), hudTl: $("#hud-tl"), hudBr: $("#hud-br"), overlay: $("#overlay"),
-    viewToggle: $("#view-toggle"),
+    viewToggle: $("#view-toggle"), btnHeat: $("#btn-heat"),
     fsName: $("#fs-name"), fsSize: $("#fs-size"), fsType: $("#fs-type"), fsDim: $("#fs-dim"),
     btnScan: $("#btn-scan"), btnClear: $("#btn-clear"), btnExport: $("#btn-export"),
     intelIdle: $("#intel-idle"), intelBody: $("#intel-body"),
@@ -324,6 +324,10 @@
 
   function bindViewer() {
     $$(".vt", el.viewToggle).forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+    el.btnHeat.addEventListener("click", () => {
+      el.btnHeat.setAttribute("aria-pressed", el.btnHeat.getAttribute("aria-pressed") !== "true");
+      if (state.current) drawOverlay(state.current);
+    });
     let dragging = false;
     const move = (x) => {
       const r = el.stageInner.getBoundingClientRect();
@@ -632,6 +636,37 @@
     };
   }
 
+  // Heatmap of what drove the verdict (image model, or the passport portrait check)
+  function editMap(r) {
+    if (String(r?.mrz?.preprocessing?.variant || "").startsWith("rotate")) return null;   // map is in the rotated page
+    return (r?.authenticity || r?.portrait)?.extra?.edit_map || null;
+  }
+
+  // Canvas positioned in percent over an element showing the whole image
+  function heatCanvas(map) {
+    const n = map.grid.length, [x1, y1, x2, y2] = map.box, [w, h] = map.image_size;
+    const c = Object.assign(document.createElement("canvas"), { width: n, height: n, className: "heat" });
+    const ctx = c.getContext("2d"), px = ctx.createImageData(n, n);
+    map.grid.flat().forEach((v, i) => px.data.set([255, 46, 77, Math.round(v * 1.8)], i * 4));
+    ctx.putImageData(px, 0, 0);
+    Object.assign(c.style, { left: `${(x1 / w) * 100}%`, top: `${(y1 / h) * 100}%`, width: `${((x2 - x1) / w) * 100}%`, height: `${((y2 - y1) / h) * 100}%` });
+    return c;
+  }
+  Object.assign(window.FS, { editMap, heatCanvas });
+
+  function drawHeat(r) {
+    const map = editMap(r), img = el.imgOriginal;
+    el.btnHeat.classList.toggle("hidden", !map);
+    if (!map || el.btnHeat.getAttribute("aria-pressed") !== "true" || !img.naturalWidth) return;
+    const box = el.stageInner.getBoundingClientRect();
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const frame = document.createElement("div");
+    Object.assign(frame.style, { position: "absolute", width: `${img.naturalWidth * scale}px`, height: `${img.naturalHeight * scale}px`,
+      left: `${(box.width - img.naturalWidth * scale) / 2}px`, top: `${(box.height - img.naturalHeight * scale) / 2}px` });
+    frame.appendChild(heatCanvas(map));
+    el.overlay.prepend(frame);
+  }
+
   // MRZ lines (rotated quads) drawn over the passport image
   function drawQuads(m) {
     const img = el.imgOriginal;
@@ -650,6 +685,11 @@
 
   // Face box + model crop drawn over the target image
   function drawOverlay(r) {
+    drawBoxes(r);
+    if (!el.stage.classList.contains("hidden")) drawHeat(r);
+  }
+
+  function drawBoxes(r) {
     const ov = el.overlay;
     ov.innerHTML = "";
     const img = el.imgOriginal;
@@ -680,6 +720,7 @@
 
   const LINK_LABEL = { same_file: "Same file as", near_image: "Near-identical image:", same_number: "Same passport number as", same_face: "Similar face:" };
   window.FS.linkLabel = LINK_LABEL;
+  const GHOST = { match: "same person", mismatch: "different person", unclear: "could not be compared", none: "none found on this page" };
   const ADVICE = { approve: ["ok", "APPROVE"], review: ["warn", "REVIEW"], reject: ["bad", "REJECT"] };
 
   function riskBlock(r) {
@@ -694,6 +735,7 @@
         ${k.missing_evidence.map((x) => `<div class="risk-row"><b>?</b><span>${esc(x)}</span></div>`).join("")}
         ${p?.status === "ok" ? `<div class="risk-row"><b>·</b><span>Portrait check: ${esc((VERDICT_STYLE[p.verdict] || { title: p.verdict }).title)} (${pct(p.confidence)})</span></div>` : ""}
         ${(r.links || []).map((x) => `<div class="risk-row"><b>⇄</b><span>${LINK_LABEL[x.kind] || esc(x.kind)} ${esc(x.case)}${x.other_person ? " <b>other identity</b>" : ""}</span></div>`).join("")}
+        ${GHOST[r.ghost?.status] ? `<div class="risk-row"><b>·</b><span>Second portrait: ${GHOST[r.ghost.status]}${r.ghost.similarity != null ? ` (similarity ${esc(r.ghost.similarity.toFixed(2))})` : ""}</span></div>` : ""}
         <div class="risk-note">Starting rules, not validated yet (${esc(k.rules)}). An analyst decides.</div>
       </div>`;
   }
