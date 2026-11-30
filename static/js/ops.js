@@ -22,9 +22,10 @@
     document.querySelector(".modes").classList.toggle("hidden", view !== "scan");
     document.querySelector("main.grid").classList.toggle("hidden", view !== "scan");
     $("ops").classList.toggle("hidden", view === "scan");
-    ["cases", "rings", "audit", "users"].forEach((v) => $(`view-${v}`).classList.toggle("hidden", v !== view));
+    ["dashboard", "cases", "rings", "audit", "users"].forEach((v) => $(`view-${v}`).classList.toggle("hidden", v !== view));
     $("ops-error").textContent = "";
     if (view === "cases") run(loadCases);
+    if (view === "dashboard") run(loadDashboard);
     if (view === "rings") run(loadRings);
     if (view === "audit") run(loadAudit);
     if (view === "users") run(loadUsers);
@@ -101,6 +102,11 @@
     await loadCases();
   }
 
+  // ── dashboard ───────────────────────────────────────────────
+  async function loadDashboard() {
+    window.FS.drawDashboard(await api(`/api/dashboard?days=${$("dash-days").value}`), $("dash-root"));
+  }
+
   // ── rings ───────────────────────────────────────────────────
   async function loadRings() {
     const data = await api(`/api/rings?rings_only=${!$("rings-all").checked}`);
@@ -142,7 +148,7 @@
 
   // ── wiring ──────────────────────────────────────────────────
   window.FS.ready.then(() => {
-    const allowed = { scan: ["admin", "analyst", "submitter"], cases: ["admin", "analyst", "auditor"], rings: ["admin", "analyst", "auditor"], audit: ["admin", "auditor"], users: ["admin"] };
+    const allowed = { scan: ["admin", "analyst", "submitter"], dashboard: ["admin", "analyst", "auditor"], cases: ["admin", "analyst", "auditor"], rings: ["admin", "analyst", "auditor"], audit: ["admin", "auditor"], users: ["admin"] };
     document.querySelectorAll(".ops-tab").forEach((b) => {
       b.classList.toggle("hidden", !can(...allowed[b.dataset.view]));
       b.addEventListener("click", () => show(b.dataset.view));
@@ -150,6 +156,7 @@
     show(can(...allowed.scan) ? "scan" : "cases");
 
     $("case-filter").addEventListener("change", () => { offset = 0; run(loadCases); });
+    $("dash-days").addEventListener("change", () => run(loadDashboard));
     $("rings-all").addEventListener("change", () => run(loadRings));
     $("case-prev").addEventListener("click", () => { offset = Math.max(0, offset - PAGE); run(loadCases); });
     $("case-next").addEventListener("click", () => { offset += PAGE; run(loadCases); });

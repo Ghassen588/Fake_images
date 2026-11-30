@@ -61,6 +61,7 @@
     <!-- ═══ Views ═══ -->
     <nav class="ops-tabs" aria-label="Views">
       <button class="ops-tab hidden" data-view="scan">SCAN</button>
+      <button class="ops-tab hidden" data-view="dashboard">DASHBOARD</button>
       <button class="ops-tab hidden" data-view="cases">CASE QUEUE</button>
       <button class="ops-tab hidden" data-view="rings">FRAUD RINGS</button>
       <button class="ops-tab hidden" data-view="audit">AUDIT &amp; EVALUATION</button>
@@ -81,6 +82,10 @@
           <div class="ops-scroll"><table><thead><tr><th>CASE</th><th>DATE (UTC)</th><th>RISK</th><th>STATUS</th><th>ASSIGNEE</th><th>LABEL</th></tr></thead><tbody id="case-rows"></tbody></table></div>
         </div>
         <div id="case-detail"></div>
+      </div>
+      <div id="view-dashboard" class="hidden">
+        <div class="ops-bar"><select id="dash-days" aria-label="Period"><option value="7">LAST 7 DAYS</option><option value="30" selected>LAST 30 DAYS</option><option value="90">LAST 90 DAYS</option></select></div>
+        <div id="dash-root"></div>
       </div>
       <div id="view-rings" class="hidden">
         <div class="ops-bar">
@@ -265,6 +270,7 @@
   <script src="/static/js/auth.js" defer></script>
   <script src="/static/js/app.js" defer></script>
   <script src="/static/js/graph.js" defer></script>
+  <script src="/static/js/dashboard.js" defer></script>
   <script src="/static/js/ops.js" defer></script>
 </body>
 </html>
