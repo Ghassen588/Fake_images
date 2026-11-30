@@ -7,7 +7,7 @@
   const { api } = window.FS;
   const PAGE = 50;
   const can = (...roles) => roles.includes(window.FS.user.role);
-  let offset = 0, openId = null;
+  let offset = 0, openId = null, openReport = null;
 
   function fail(err) { $("ops-error").textContent = err.message; }
   async function run(fn) {
@@ -47,6 +47,7 @@
   async function openCase(id) {
     openId = id;
     const c = await api(`/api/cases/${id}`);
+    openReport = c.report;
     const r = c.report, me = window.FS.user.username;
     const card = window.FS.renderCard({ ...r, links: [] });   // live links are listed below
     const acts = [];
@@ -58,7 +59,8 @@
     const second = can("admin", "analyst") && c.status === "second_review" && c.decided_by !== me;
     $("case-detail").innerHTML = `
       <div class="case-head"><b>${esc(c.id)}</b> <span class="dim">${when(c.created_at)} · by ${esc(c.created_by)} · due ${when(c.due_at)}</span></div>
-      ${c.image ? `<img class="case-img" alt="Uploaded image" src="/api/cases/${encodeURIComponent(c.id)}/image" />` : `<p class="dim">Image deleted (retention period over).</p>`}
+      ${c.image ? `<div class="case-pic"><img class="case-img" alt="Uploaded image" src="/api/cases/${encodeURIComponent(c.id)}/image" /></div>
+        ${window.FS.editMap(r) ? `<button class="btn btn-sm" data-act="heat">HEATMAP</button> <span class="dim small">What drove the photo model's verdict. Not proof of an edit.</span>` : ""}` : `<p class="dim">Image deleted (retention period over).</p>`}
       <div class="verdict ${card.cls}">${card.html}</div>
       ${c.links.map((x) => `<div class="case-link"><button class="btn btn-sm" data-case="${esc(x.case)}">${esc(x.case)}</button>
         ${esc(window.FS.linkLabel[x.kind] || x.kind)}${x.other_person ? ' <b class="late">OTHER IDENTITY</b>' : ""}</div>`).join("")}
@@ -78,6 +80,10 @@
   }
 
   async function act(name) {
+    if (name === "heat") {
+      const pic = document.querySelector(".case-pic"), old = pic.querySelector(".heat");
+      return old ? old.remove() : pic.appendChild(window.FS.heatCanvas(window.FS.editMap(openReport)));
+    }
     const id = openId, base = `/api/cases/${id}`, text = $("case-text")?.value || "";
     if (name === "claim" || name === "release") await api(`${base}/${name}`, "POST");
     else if (name === "note") await api(`${base}/notes`, "POST", { text });

@@ -162,6 +162,30 @@ class FaceForensicsImageDetector(ImageDetector):
         prepared = self.preprocessor(image)
         return prepared, self.transform(prepared.crop).unsqueeze(0)
 
+    def edit_map(self, x, class_index: int, prepared) -> dict | None:
+        """Grad-CAM: which parts of the model input pushed towards the suspicious class.
+        A coarse 8×8 grid in the source image's coordinates, 0–100. It explains the model's
+        verdict; it does not prove that those pixels were edited."""
+        import torch
+        import torch.nn.functional as F
+
+        total = None
+        for _, net, weight in self.models:
+            with torch.no_grad():
+                features = net.forward_features(x)
+            features = features.detach().requires_grad_(True)
+            with torch.enable_grad():
+                grad, = torch.autograd.grad(net.forward_head(features)[0, class_index], features)
+            cam = F.relu((grad.mean(dim=(2, 3), keepdim=True) * features.detach()).sum(dim=1, keepdim=True))
+            peak = float(cam.max())
+            if peak > 0:
+                cam = F.interpolate(cam / peak, size=(8, 8), mode="bilinear", align_corners=False)[0, 0] * weight
+                total = cam if total is None else total + cam
+        if total is None:
+            return None
+        grid = (total / total.max() * 100).round().int().cpu().tolist()
+        return {"grid": grid, "box": list(prepared.crop_box), "image_size": list(prepared.image_size)}
+
     def predict(self, image: Image.Image) -> AuthenticityResult | None:
         import torch
         import torch.nn.functional as F
@@ -191,6 +215,14 @@ class FaceForensicsImageDetector(ImageDetector):
             verdict = Verdict.AI_GENERATED if p_ai >= p_ps else Verdict.MANIPULATED
             confidence = p_ai + p_ps  # manipulation risk
 
+        heat = None
+        if verdict is not Verdict.AUTHENTIC:
+            try:
+                with self._lock:
+                    heat = self.edit_map(x.clone(), names.index("ai_generated" if verdict is Verdict.AI_GENERATED else "photoshopped"), prepared)
+            except Exception:      # an explanation must not cost us the verdict
+                log.exception("Heatmap failed")
+
         def to_verdict_keys(values: list[float]) -> dict:
             return {CLASS_TO_VERDICT[n].value: round(v, 4) for n, v in zip(names, values)}
 
@@ -205,6 +237,7 @@ class FaceForensicsImageDetector(ImageDetector):
                 "calibrated": bool(self.cfg.get("calibrated")),
                 "per_model": {n: to_verdict_keys(v) for n, v in per_model.items()},
                 "preprocessing": prepared.as_dict(),
+                "edit_map": heat,
                 "model_input": _thumb_data_url(prepared.crop, int(self.cfg["img_size"])),
                 "warnings": prepared.warnings,
                 "tta": settings.tta,

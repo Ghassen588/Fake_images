@@ -589,3 +589,10 @@ b { font-weight: 600; }
 .case-link { margin-top: 8px; font-size: 11px; }
 .ops h3 { margin: 16px 0 8px; font-size: 11px; letter-spacing: .14em; color: var(--accent); }
 .eval p { font-size: 11px; margin: 8px 0 0; }
+
+/* Edit heatmap */
+.heat { position: absolute; pointer-events: none; }
+.heat-toggle { padding: 4px 10px; font-size: 10px; letter-spacing: .14em; cursor: pointer; color: var(--red); background: none; border: 1px solid var(--red); }
+.heat-toggle[aria-pressed="true"] { background: var(--red); color: #000; }
+.case-pic { position: relative; width: fit-content; margin: 10px 0; }
+.case-pic .case-img { margin: 0; }
