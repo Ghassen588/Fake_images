@@ -1,0 +1,16 @@
+
+services:
+  forgescan:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: forgescan-api
+
+    ports:
+      - "8000:8000"
+
+    environment:
+      FORGESCAN_COOKIE_SECURE: "0"
+
+    restart: unless-stopped

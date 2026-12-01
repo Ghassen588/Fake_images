@@ -1,0 +1,64 @@
+name: FORGESCAN
+
+on:
+  push:
+    branches: [main, slim]
+  pull_request:
+    branches: [main, slim]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security:
+    name: Security Scans
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 1. Detect leaked secrets
+      - name: Gitleaks - Secret Detection
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 2. Set up Python
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # 3. Install security tools
+      - name: Install scanners
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit pip-audit semgrep
+
+      # 4. Python SAST
+      - name: Bandit - Python SAST
+        run: bandit -r app -ll
+
+      # 5. Advanced SAST
+      - name: Semgrep - Code Analysis
+        run: semgrep scan --config auto --error app
+
+      # 6. Python dependency vulnerabilities
+      - name: pip-audit - Dependency Scan
+        run: pip-audit -r requirements.txt
+
+      # 7. Filesystem and configuration scan
+      - name: Trivy - Filesystem Scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
